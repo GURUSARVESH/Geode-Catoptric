@@ -762,6 +762,63 @@ button:disabled {
   outline-offset: 2px;
 }
 
+/* Refund notification pill */
+.refund-toast {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  padding: 0.4rem 0.9rem;
+  border-radius: 999px;
+  background: rgba(13, 18, 39, 0.92);
+  border: 1px solid var(--color-gold);
+  color: #FDE68A;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  box-shadow: 0 0 18px rgba(251, 191, 36, 0.35);
+  pointer-events: none;
+}
+
+/* Low-move warning & complete receiver HUD indicators */
+#hud-moves.is-low-moves {
+  color: var(--color-red);
+}
+
+#hud-receivers.is-complete {
+  color: #34D399;
+}
+
+/* Victory result metrics grid */
+.result-stats {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.result-stats li {
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+  padding: 0.45rem 0.65rem;
+  border-radius: var(--radius-sm);
+  background: rgba(8, 11, 24, 0.65);
+  border: 1px solid var(--border-subtle);
+  font-size: 0.78rem;
+  color: var(--color-muted);
+}
+
+.result-stats strong {
+  font-family: var(--font-mono);
+  font-size: 0.96rem;
+  color: var(--color-ice);
+}
+
 /* ==========================================================================
    9. Footer
    ========================================================================== */

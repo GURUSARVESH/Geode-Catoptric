@@ -50,6 +50,9 @@
         <canvas id="game-canvas" width="960" height="540" tabindex="0" aria-label="Geode Catoptric Puzzle Arena">
           Your browser does not support the HTML5 Canvas element.
         </canvas>
+        <div id="refund-toast" class="refund-toast is-hidden" role="status" aria-live="polite">
+          Exact Match! +1 Move Refunded
+        </div>
       </section>
 
       <!-- Overlay screens (controlled centrally by js/ui.js and js/game.js) -->
@@ -114,10 +117,11 @@
           </div>
         </section>
 
-        <!-- Victory Screen overlay (prepared for Phase 11) -->
+        <!-- Victory Screen overlay (Phase 11) -->
         <section id="screen-victory" class="screen-panel screen-panel--victory is-hidden" aria-labelledby="title-victory" aria-hidden="true">
           <h2 id="title-victory">Level Completed!</h2>
-          <p id="victory-summary" class="screen-subtitle">All solar receivers activated. Performance summary will appear here.</p>
+          <p id="victory-summary" class="screen-subtitle">All solar receivers activated.</p>
+          <ul id="victory-stats" class="result-stats" aria-label="Level Completion Summary"></ul>
           <div class="screen-actions">
             <button type="button" id="btn-victory-next" class="btn-gold">Next Level</button>
             <button type="button" id="btn-victory-replay">Replay</button>

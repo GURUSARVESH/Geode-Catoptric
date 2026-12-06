@@ -34,6 +34,7 @@
       btnTiltCcw: document.getElementById("btn-tilt-ccw"),
       btnTiltCw: document.getElementById("btn-tilt-cw"),
       btnCycleReflector: document.getElementById("btn-cycle-reflector"),
+      refundToast: document.getElementById("refund-toast"),
 
       screensContainer: document.getElementById("screens-container"),
       panels: {
@@ -63,12 +64,15 @@
       btnPauseRestart: document.getElementById("btn-pause-restart"),
       btnPauseMenu: document.getElementById("btn-pause-menu"),
 
-      // Victory overlay controls (prepared for Phase 11)
+      // Victory overlay controls (Phase 11)
+      victorySummary: document.getElementById("victory-summary"),
+      victoryStats: document.getElementById("victory-stats"),
       btnVictoryNext: document.getElementById("btn-victory-next"),
       btnVictoryReplay: document.getElementById("btn-victory-replay"),
       btnVictoryMenu: document.getElementById("btn-victory-menu"),
 
-      // Defeat overlay controls (prepared for Phase 11)
+      // Defeat overlay controls (Phase 11)
+      defeatSummary: document.getElementById("defeat-summary"),
       btnDefeatRetry: document.getElementById("btn-defeat-retry"),
       btnDefeatMenu: document.getElementById("btn-defeat-menu")
     };
@@ -352,12 +356,68 @@
     }
     if (elements.hudMoves) {
       elements.hudMoves.textContent = String(gameState.movesRemaining);
+      const isLowMoves =
+        typeof gameState.movesRemaining === "number" && gameState.movesRemaining <= 2;
+      elements.hudMoves.classList.toggle("is-low-moves", isLowMoves);
     }
     if (elements.hudReceivers) {
       elements.hudReceivers.textContent = String(gameState.receiversStatus);
+      elements.hudReceivers.classList.toggle("is-complete", Boolean(gameState.allReceiversActivated));
     }
     if (elements.hudStatus) {
       elements.hudStatus.textContent = String(gameState.statusMessage);
+    }
+
+    // Brief exact-match refund notification banner
+    if (elements.refundToast) {
+      const hasNotice = Boolean(gameState.refundNotice) && !isMenuContext;
+      elements.refundToast.classList.toggle("is-hidden", !hasNotice);
+      if (hasNotice) {
+        elements.refundToast.textContent = gameState.refundNotice;
+      }
+    }
+
+    // Populate Victory & Defeat summaries when active
+    if (gameState.screen === SCREENS.VICTORY) {
+      if (elements.victorySummary) {
+        elements.victorySummary.textContent =
+          "Level " + gameState.currentLevel + " completed! All solar receivers energized.";
+      }
+      if (elements.victoryStats) {
+        elements.victoryStats.innerHTML = "";
+        const metrics = [
+          { label: "Moves Used", value: String(gameState.movesUsed) },
+          { label: "Moves Remaining", value: String(gameState.movesRemaining) },
+          { label: "Receivers Activated", value: String(gameState.receiversStatus) },
+          { label: "Exact-Match Refunds", value: String(gameState.refundsEarned) }
+        ];
+        metrics.forEach(function (item) {
+          const li = document.createElement("li");
+          const span = document.createElement("span");
+          span.textContent = item.label;
+          const strong = document.createElement("strong");
+          strong.textContent = item.value;
+          li.appendChild(span);
+          li.appendChild(strong);
+          elements.victoryStats.appendChild(li);
+        });
+      }
+      if (elements.btnVictoryNext) {
+        const nextUnlocked = NS.Game && NS.Game.isLevelUnlocked(gameState.currentLevel + 1);
+        elements.btnVictoryNext.disabled = !nextUnlocked;
+        elements.btnVictoryNext.textContent = nextUnlocked
+          ? "Next Level"
+          : "Next Level (Phases 12–13)";
+      }
+    }
+
+    if (gameState.screen === SCREENS.DEFEAT && elements.defeatSummary) {
+      elements.defeatSummary.textContent =
+        "Move budget exhausted (" +
+        gameState.movesUsed +
+        " moves used, " +
+        gameState.receiversStatus +
+        " receivers active). Restart to try again.";
     }
 
     // Show only the single relevant overlay panel
