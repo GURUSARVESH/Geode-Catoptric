@@ -43,59 +43,62 @@
       </nav>
     </section>
 
-    <!-- Primary HTML5 Canvas viewport (960x540 logical 16:9 resolution) -->
-    <section id="canvas-wrapper" class="canvas-wrapper" aria-label="Game Canvas Viewport">
-      <canvas id="game-canvas" width="960" height="540">
-        Your browser does not support the HTML5 Canvas element.
-      </canvas>
-    </section>
-
-    <!-- Placeholder overlay screens (styled in Phase 4, wired in Phase 5 & 11) -->
-    <section id="screens-container" class="screens-container" aria-label="Game Screen Overlays">
-      <!-- Main Menu placeholder -->
-      <section id="screen-main-menu" class="screen-panel" aria-labelledby="title-main-menu">
-        <h2 id="title-main-menu">Main Menu (Placeholder)</h2>
-        <p>Welcome to G1263 – Geode Catoptric. Menu navigation will be activated in Phase 5.</p>
-        <div class="screen-actions">
-          <button type="button" id="btn-menu-play" disabled>Play</button>
-          <button type="button" id="btn-menu-levels" disabled>Level Select</button>
-          <button type="button" id="btn-menu-howto" disabled>How to Play</button>
-          <button type="button" id="btn-menu-sound" disabled>Sound: On</button>
-        </div>
+    <!-- Stage viewport wraps the Canvas and modal screen overlays -->
+    <div id="stage-viewport" class="stage-viewport">
+      <!-- Primary HTML5 Canvas viewport (960x540 logical 16:9 resolution) -->
+      <section id="canvas-wrapper" class="canvas-wrapper" aria-label="Game Canvas Viewport">
+        <canvas id="game-canvas" width="960" height="540">
+          Your browser does not support the HTML5 Canvas element.
+        </canvas>
       </section>
 
-      <!-- Pause Screen placeholder -->
-      <section id="screen-pause" class="screen-panel" aria-labelledby="title-pause">
-        <h2 id="title-pause">Game Paused (Placeholder)</h2>
-        <p>Pause controls will be connected in Phase 5.</p>
-        <div class="screen-actions">
-          <button type="button" id="btn-pause-resume" disabled>Resume</button>
-          <button type="button" id="btn-pause-restart" disabled>Restart Level</button>
-          <button type="button" id="btn-pause-menu" disabled>Main Menu</button>
-        </div>
-      </section>
+      <!-- Overlay screens (hidden by default via .is-hidden until Phase 5 wires navigation) -->
+      <section id="screens-container" class="screens-container" aria-label="Game Screen Overlays">
+        <!-- Main Menu overlay -->
+        <section id="screen-main-menu" class="screen-panel screen-panel--menu is-hidden" aria-labelledby="title-main-menu">
+          <h2 id="title-main-menu">Main Menu</h2>
+          <p class="screen-subtitle">Align quartz-facet reflectors to focus sunlight onto every solar receiver.</p>
+          <div class="screen-actions">
+            <button type="button" id="btn-menu-play" class="btn-primary" disabled>Play</button>
+            <button type="button" id="btn-menu-levels" disabled>Level Select</button>
+            <button type="button" id="btn-menu-howto" disabled>How to Play</button>
+            <button type="button" id="btn-menu-sound" disabled>Sound: On</button>
+          </div>
+        </section>
 
-      <!-- Victory Screen placeholder -->
-      <section id="screen-victory" class="screen-panel" aria-labelledby="title-victory">
-        <h2 id="title-victory">Level Completed! (Placeholder)</h2>
-        <p id="victory-summary">All solar receivers activated. Performance summary will appear here.</p>
-        <div class="screen-actions">
-          <button type="button" id="btn-victory-next" disabled>Next Level</button>
-          <button type="button" id="btn-victory-replay" disabled>Replay</button>
-          <button type="button" id="btn-victory-menu" disabled>Main Menu</button>
-        </div>
-      </section>
+        <!-- Pause Screen overlay -->
+        <section id="screen-pause" class="screen-panel screen-panel--pause is-hidden" aria-labelledby="title-pause">
+          <h2 id="title-pause">Game Paused</h2>
+          <p class="screen-subtitle">Take a breath inside the geode cavern. Resume when ready.</p>
+          <div class="screen-actions">
+            <button type="button" id="btn-pause-resume" class="btn-primary" disabled>Resume</button>
+            <button type="button" id="btn-pause-restart" disabled>Restart Level</button>
+            <button type="button" id="btn-pause-menu" disabled>Main Menu</button>
+          </div>
+        </section>
 
-      <!-- Defeat Screen placeholder -->
-      <section id="screen-defeat" class="screen-panel" aria-labelledby="title-defeat">
-        <h2 id="title-defeat">Out of Moves (Placeholder)</h2>
-        <p id="defeat-summary">Move budget exhausted. Defeat handling will be connected in Phase 11.</p>
-        <div class="screen-actions">
-          <button type="button" id="btn-defeat-retry" disabled>Restart Level</button>
-          <button type="button" id="btn-defeat-menu" disabled>Main Menu</button>
-        </div>
+        <!-- Victory Screen overlay -->
+        <section id="screen-victory" class="screen-panel screen-panel--victory is-hidden" aria-labelledby="title-victory">
+          <h2 id="title-victory">Level Completed!</h2>
+          <p id="victory-summary" class="screen-subtitle">All solar receivers activated. Performance summary will appear here.</p>
+          <div class="screen-actions">
+            <button type="button" id="btn-victory-next" class="btn-gold" disabled>Next Level</button>
+            <button type="button" id="btn-victory-replay" disabled>Replay</button>
+            <button type="button" id="btn-victory-menu" disabled>Main Menu</button>
+          </div>
+        </section>
+
+        <!-- Defeat Screen overlay -->
+        <section id="screen-defeat" class="screen-panel screen-panel--defeat is-hidden" aria-labelledby="title-defeat">
+          <h2 id="title-defeat">Out of Moves</h2>
+          <p id="defeat-summary" class="screen-subtitle">Move budget exhausted before all solar receivers were energized.</p>
+          <div class="screen-actions">
+            <button type="button" id="btn-defeat-retry" class="btn-danger" disabled>Restart Level</button>
+            <button type="button" id="btn-defeat-menu" disabled>Main Menu</button>
+          </div>
+        </section>
       </section>
-    </section>
+    </div>
   </main>
 
   <footer class="game-footer">
