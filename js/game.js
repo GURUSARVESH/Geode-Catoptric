@@ -1,7 +1,7 @@
 /*
  * game.js
  * Central game state, screen state machine, level unlock tracking, and sound preference.
- * Phase 5: Navigation and screen state management without puzzle gameplay mechanics.
+ * Phase 5-6: Navigation, screen states, and Renderer lifecycle integration.
  */
 
 (function (global) {
@@ -107,16 +107,12 @@
   }
 
   /**
-   * Refreshes the Phase 3/5 temporary verification Canvas for the current level.
-   * @param {string} [subtitle]
+   * Updates the Renderer environment seed deterministically for the active level
+   * without restarting or duplicating the requestAnimationFrame loop.
    */
-  function refreshVerificationCanvas(subtitle) {
-    if (NS.App && typeof NS.App.renderTemporaryScreen === "function") {
-      const meta = getLevelMeta(state.currentLevel);
-      NS.App.renderTemporaryScreen({
-        heading: "Level " + meta.id + ": " + meta.title + " (" + meta.difficulty + ")",
-        subheading: subtitle || "Gameplay Foundation Ready (Phase 5) • 960 × 540 Canvas"
-      });
+  function syncChamberEnvironment() {
+    if (NS.Renderer && typeof NS.Renderer.setEnvironmentSeed === "function") {
+      NS.Renderer.setEnvironmentSeed(1263 + state.currentLevel * 101);
     }
   }
 
@@ -164,7 +160,7 @@
     state.movesRemaining = "--";
     state.receiversStatus = "0 / 0";
     state.statusMessage = "Gameplay Foundation Ready";
-    refreshVerificationCanvas();
+    syncChamberEnvironment();
     setScreen(SCREENS.PLAYING, true);
   }
 
@@ -197,7 +193,7 @@
     state.movesRemaining = "--";
     state.receiversStatus = "0 / 0";
     state.statusMessage = "Level " + meta.id + " Reset — Foundation Ready";
-    refreshVerificationCanvas("Level " + meta.id + " Reset • Gameplay Foundation Ready (Phase 5)");
+    syncChamberEnvironment();
     setScreen(SCREENS.PLAYING, true);
   }
 
@@ -248,6 +244,11 @@
     state.screen = SCREENS.MAIN_MENU;
     state.statusMessage = "Main Menu";
     syncView(false);
+
+    // Start the single Canvas animation loop with read-only state access
+    if (NS.Renderer && typeof NS.Renderer.start === "function") {
+      NS.Renderer.start(getState);
+    }
   }
 
   NS.SCREENS = SCREENS;
