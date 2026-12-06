@@ -146,7 +146,12 @@
     ) {
       state.beamSegments = NS.Physics.propagateBeam(
         state.sunlightSource,
-        NS.Physics.DEFAULT_BOUNDS
+        NS.Physics.DEFAULT_BOUNDS,
+        {
+          reflectors: state.reflectors,
+          maxBounces: 12,
+          minIntensity: 0.05
+        }
       );
     } else {
       state.beamSegments = [];
@@ -164,9 +169,9 @@
     if (NS.Objects && typeof NS.Objects.createSunlightSource === "function") {
       state.sunlightSource = NS.Objects.createSunlightSource({
         id: "sun-1",
-        x: 92,
-        y: 72,
-        angleDeg: 36,
+        x: 100,
+        y: 120,
+        angleDeg: 0,
         intensity: 1.0,
         enabled: true
       });
