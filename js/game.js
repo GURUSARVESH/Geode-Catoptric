@@ -19,20 +19,21 @@
     DEFEAT: "DEFEAT"
   });
 
-  const LEVEL_CATALOG = Object.freeze([
-    { id: 1, title: "First Reflection", difficulty: "Easy" },
-    { id: 2, title: "Resonant Crystals", difficulty: "Medium" },
-    { id: 3, title: "Multiple Receivers", difficulty: "Medium" },
-    { id: 4, title: "Crystal Maze", difficulty: "Hard" },
-    { id: 5, title: "Geode Master", difficulty: "Expert" }
-  ]);
-
   const SOUND_STORAGE_KEY = "geodeCatoptric.soundEnabled";
+  const PROGRESSION_STORAGE_KEY = "geodeCatoptric.progression";
+
+  function getCatalog() {
+    if (NS.Levels && typeof NS.Levels.getCatalog === "function") {
+      return NS.Levels.getCatalog();
+    }
+    return [{ id: 1, title: "First Reflection", difficulty: "Easy", description: "", implemented: true }];
+  }
 
   const state = {
     screen: SCREENS.MAIN_MENU,
     currentLevel: 1,
     highestUnlockedLevel: 1,
+    completedLevels: {},
     soundEnabled: true,
     moveBudget: 0,
     movesRemaining: "--",
@@ -40,12 +41,14 @@
     refundsEarned: 0,
     rewardedReceiverIds: {},
     refundNotice: "",
+    guidanceText: "",
     receiversStatus: "0 / 0",
     allReceiversActivated: false,
     statusMessage: "Main Menu",
     sunlightSource: null,
     reflectors: [],
     receivers: [],
+    shards: [],
     selectedReflectorId: null,
     beamSegments: [],
     beamDirty: false,
@@ -60,6 +63,7 @@
     sunlightSource: null,
     reflectors: [],
     receivers: [],
+    shards: [],
     beamSegments: [],
     debugMode: false
   };
@@ -90,22 +94,113 @@
   }
 
   /**
-   * Checks whether a given level number is currently unlocked.
-   * Prepared for progression in Phases 12-13.
+   * Loads saved level progression safely from localStorage.
+   */
+  function loadProgression() {
+    try {
+      const raw = global.localStorage.getItem(PROGRESSION_STORAGE_KEY);
+      if (!raw) {
+        return;
+      }
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== "object") {
+        return;
+      }
+
+      const catalogLen = getCatalog().length;
+      if (
+        typeof parsed.highestUnlockedLevel === "number" &&
+        Number.isInteger(parsed.highestUnlockedLevel) &&
+        parsed.highestUnlockedLevel >= 1 &&
+        parsed.highestUnlockedLevel <= catalogLen
+      ) {
+        state.highestUnlockedLevel = parsed.highestUnlockedLevel;
+      }
+
+      if (parsed.completedLevels && typeof parsed.completedLevels === "object") {
+        const cleanCompleted = {};
+        Object.keys(parsed.completedLevels).forEach(function (key) {
+          const numId = Number(key);
+          if (
+            Number.isInteger(numId) &&
+            numId >= 1 &&
+            numId <= catalogLen &&
+            parsed.completedLevels[key] === true
+          ) {
+            cleanCompleted[numId] = true;
+          }
+        });
+        state.completedLevels = cleanCompleted;
+      }
+    } catch (err) {
+      // Fall back cleanly if localStorage is unavailable or corrupted
+      state.highestUnlockedLevel = 1;
+      state.completedLevels = {};
+    }
+  }
+
+  /**
+   * Saves level progression safely to localStorage.
+   */
+  function saveProgression() {
+    try {
+      global.localStorage.setItem(
+        PROGRESSION_STORAGE_KEY,
+        JSON.stringify({
+          highestUnlockedLevel: state.highestUnlockedLevel,
+          completedLevels: state.completedLevels
+        })
+      );
+    } catch (err) {
+      // Ignore storage errors gracefully
+    }
+  }
+
+  /**
+   * Checks whether a given level number is unlocked and implemented.
    * @param {number} levelId
    * @returns {boolean}
    */
   function isLevelUnlocked(levelId) {
-    return levelId >= 1 && levelId <= LEVEL_CATALOG.length && levelId <= state.highestUnlockedLevel;
+    const catalog = getCatalog();
+    const implemented =
+      NS.Levels && typeof NS.Levels.isLevelImplemented === "function"
+        ? NS.Levels.isLevelImplemented(levelId)
+        : levelId === 1;
+    return implemented && levelId >= 1 && levelId <= catalog.length && levelId <= state.highestUnlockedLevel;
   }
 
   /**
-   * Reusable helper to unlock up to a given level in future phases.
+   * Marks the given level completed and unlocks the next implemented level.
+   * @param {number} levelId
+   */
+  function recordLevelCompletion(levelId) {
+    const catalog = getCatalog();
+    if (levelId >= 1 && levelId <= catalog.length) {
+      state.completedLevels[levelId] = true;
+      const nextId = levelId + 1;
+      if (
+        nextId <= catalog.length &&
+        nextId > state.highestUnlockedLevel &&
+        NS.Levels &&
+        typeof NS.Levels.isLevelImplemented === "function" &&
+        NS.Levels.isLevelImplemented(nextId)
+      ) {
+        state.highestUnlockedLevel = nextId;
+      }
+      saveProgression();
+    }
+  }
+
+  /**
+   * Reusable helper to unlock up to a given level.
    * @param {number} levelId
    */
   function unlockLevel(levelId) {
-    if (levelId > state.highestUnlockedLevel && levelId <= LEVEL_CATALOG.length) {
+    const catalog = getCatalog();
+    if (levelId > state.highestUnlockedLevel && levelId <= catalog.length) {
       state.highestUnlockedLevel = levelId;
+      saveProgression();
       syncView();
     }
   }
@@ -113,12 +208,13 @@
   /**
    * Finds metadata for a given level number.
    * @param {number} levelId
-   * @returns {{id: number, title: string, difficulty: string}}
+   * @returns {object}
    */
   function getLevelMeta(levelId) {
-    return LEVEL_CATALOG.find(function (lvl) {
+    const catalog = getCatalog();
+    return catalog.find(function (lvl) {
       return lvl.id === levelId;
-    }) || LEVEL_CATALOG[0];
+    }) || catalog[0];
   }
 
   /**
@@ -134,10 +230,13 @@
   /**
    * Updates the Renderer environment seed deterministically for the active level
    * without restarting or duplicating the requestAnimationFrame loop.
+   * @param {number} [customSeed]
    */
-  function syncChamberEnvironment() {
+  function syncChamberEnvironment(customSeed) {
     if (NS.Renderer && typeof NS.Renderer.setEnvironmentSeed === "function") {
-      NS.Renderer.setEnvironmentSeed(1263 + state.currentLevel * 101);
+      NS.Renderer.setEnvironmentSeed(
+        typeof customSeed === "number" ? customSeed : 1263 + state.currentLevel * 101
+      );
     }
   }
 
@@ -247,6 +346,8 @@
     state.movesUsed = 0;
     state.moveBudget = config && typeof config.moveBudget === "number" ? config.moveBudget : 8;
     state.movesRemaining = state.moveBudget;
+    state.guidanceText = (config && config.guidance) || "";
+    syncChamberEnvironment(config && config.seed);
 
     if (config && config.sunlightSource && NS.Objects && typeof NS.Objects.createSunlightSource === "function") {
       state.sunlightSource = NS.Objects.createSunlightSource(config.sunlightSource);
@@ -280,6 +381,10 @@
     } else {
       state.receivers = [];
     }
+
+    state.shards = config && Array.isArray(config.shards)
+      ? config.shards.map(function (s) { return Object.assign({}, s); })
+      : [];
 
     state.allReceiversActivated = false;
     state.beamDirty = true;
@@ -381,6 +486,7 @@
 
     // 8. Evaluate victory before defeat so the final move can still win
     if (state.allReceiversActivated) {
+      recordLevelCompletion(state.currentLevel);
       state.statusMessage = "Chamber Energized!";
       state.screen = SCREENS.VICTORY;
       syncView(true);
@@ -455,7 +561,6 @@
 
     state.currentLevel = targetLevel;
     state.statusMessage = "Chamber Active";
-    syncChamberEnvironment();
     initLevelOptics(targetLevel);
     setScreen(SCREENS.PLAYING, true);
   }
@@ -487,7 +592,6 @@
   function restartLevel() {
     const meta = getLevelMeta(state.currentLevel);
     state.statusMessage = "Level " + meta.id + " Reset";
-    syncChamberEnvironment();
     initLevelOptics(state.currentLevel);
     setScreen(SCREENS.PLAYING, true);
   }
@@ -515,22 +619,26 @@
     renderSnapshot.sunlightSource = state.sunlightSource;
     renderSnapshot.reflectors = state.reflectors;
     renderSnapshot.receivers = state.receivers;
+    renderSnapshot.shards = state.shards;
     renderSnapshot.beamSegments = state.beamSegments;
     renderSnapshot.debugMode = state.debugMode;
     return renderSnapshot;
   }
 
   function getState() {
+    const catalog = getCatalog();
     return {
       screen: state.screen,
       currentLevel: state.currentLevel,
       highestUnlockedLevel: state.highestUnlockedLevel,
+      completedLevels: Object.assign({}, state.completedLevels),
       soundEnabled: state.soundEnabled,
       moveBudget: state.moveBudget,
       movesRemaining: state.movesRemaining,
       movesUsed: state.movesUsed,
       refundsEarned: state.refundsEarned,
       refundNotice: state.refundNotice,
+      guidanceText: state.guidanceText,
       receiversStatus: state.receiversStatus,
       allReceiversActivated: state.allReceiversActivated,
       statusMessage: state.statusMessage,
@@ -540,14 +648,20 @@
       receivers: state.receivers.map(function (rec) {
         return Object.assign({}, rec);
       }),
+      shards: state.shards.map(function (s) {
+        return Object.assign({}, s);
+      }),
       selectedReflectorId: state.selectedReflectorId,
       debugMode: state.debugMode,
-      levels: LEVEL_CATALOG.map(function (lvl) {
+      levels: catalog.map(function (lvl) {
         return {
           id: lvl.id,
           title: lvl.title,
           difficulty: lvl.difficulty,
-          unlocked: isLevelUnlocked(lvl.id)
+          description: lvl.description || "",
+          implemented: Boolean(lvl.implemented),
+          unlocked: isLevelUnlocked(lvl.id),
+          completed: Boolean(state.completedLevels[lvl.id])
         };
       })
     };
@@ -555,6 +669,7 @@
 
   function init() {
     loadSoundPreference();
+    loadProgression();
     if (NS.UI && typeof NS.UI.init === "function") {
       NS.UI.init();
     }
