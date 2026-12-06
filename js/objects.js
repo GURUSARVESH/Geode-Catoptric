@@ -510,6 +510,90 @@
     };
   }
 
+  /**
+   * Computes deterministic position for a resonant crystal shard at its current phase.
+   * Keeps the shard safely inside playable chamber bounds.
+   * @param {object} shard
+   */
+  function syncShardPosition(shard) {
+    const pad = (shard.radius || 16) + 32;
+    const minX = pad;
+    const maxX = 960 - pad;
+    const minY = pad;
+    const maxY = 540 - pad;
+
+    let nx = shard.initialX;
+    let ny = shard.initialY;
+    const p = shard.phase;
+
+    if (shard.pattern === "horizontal") {
+      nx = shard.initialX + Math.sin(p) * shard.amplitudeX;
+    } else if (shard.pattern === "vertical") {
+      ny = shard.initialY + Math.sin(p) * shard.amplitudeY;
+    } else if (shard.pattern === "diagonal") {
+      nx = shard.initialX + Math.sin(p) * shard.amplitudeX;
+      ny = shard.initialY + Math.sin(p) * shard.amplitudeY;
+    } else if (shard.pattern === "circular") {
+      nx = shard.initialX + Math.cos(p) * shard.amplitudeX;
+      ny = shard.initialY + Math.sin(p) * shard.amplitudeY;
+    }
+
+    shard.x = Math.min(Math.max(nx, minX), maxX);
+    shard.y = Math.min(Math.max(ny, minY), maxY);
+  }
+
+  /**
+   * Creates a moving Resonant Crystal Shard obstacle.
+   * @param {object} config
+   * @returns {object}
+   */
+  function createResonantShard(config) {
+    const cfg = config || {};
+    const initialX = typeof cfg.initialX === "number" ? cfg.initialX : (typeof cfg.x === "number" ? cfg.x : 480);
+    const initialY = typeof cfg.initialY === "number" ? cfg.initialY : (typeof cfg.y === "number" ? cfg.y : 270);
+    const initialPhase = typeof cfg.phase === "number" && Number.isFinite(cfg.phase) ? cfg.phase : 0;
+
+    const shard = {
+      id: typeof cfg.id === "string" && cfg.id ? cfg.id : "shard-1",
+      label: typeof cfg.label === "string" && cfg.label ? cfg.label : "S1",
+      initialX: initialX,
+      initialY: initialY,
+      x: initialX,
+      y: initialY,
+      radius: typeof cfg.radius === "number" && cfg.radius > 4 ? cfg.radius : 16,
+      pattern: cfg.pattern || "vertical",
+      amplitudeX: typeof cfg.amplitudeX === "number" ? cfg.amplitudeX : 0,
+      amplitudeY: typeof cfg.amplitudeY === "number" ? cfg.amplitudeY : 60,
+      speed: typeof cfg.speed === "number" ? cfg.speed : 1.4,
+      initialPhase: initialPhase,
+      phase: initialPhase,
+      active: cfg.active !== false,
+      blocking: false,
+      visual: {
+        bodyColor: (cfg.visual && cfg.visual.bodyColor) || "#BE123C",
+        highlightColor: (cfg.visual && cfg.visual.highlightColor) || "#F43F5E",
+        coreColor: (cfg.visual && cfg.visual.coreColor) || "#FDA4AF",
+        edgeColor: (cfg.visual && cfg.visual.edgeColor) || "#FB7185"
+      }
+    };
+
+    syncShardPosition(shard);
+    return shard;
+  }
+
+  /**
+   * Advances a resonant shard deterministically using delta time.
+   * @param {object} shard
+   * @param {number} dt
+   */
+  function updateResonantShard(shard, dt) {
+    if (!shard || !shard.active || typeof dt !== "number" || dt <= 0) {
+      return;
+    }
+    shard.phase += shard.speed * dt;
+    syncShardPosition(shard);
+  }
+
   NS.Objects = {
     createSeededRng: createSeededRng,
     createDecorativeCrystal: createDecorativeCrystal,
@@ -518,6 +602,8 @@
     createSunlightSource: createSunlightSource,
     createBeamSegment: createBeamSegment,
     createReflector: createReflector,
-    createSolarReceiver: createSolarReceiver
+    createSolarReceiver: createSolarReceiver,
+    createResonantShard: createResonantShard,
+    updateResonantShard: updateResonantShard
   };
 })(window);
