@@ -717,17 +717,21 @@
         ctx.stroke();
       }
 
-      // Dark crystalline receiver housing
+      // Dark crystalline receiver housing (dashed rim distinguishes pass-through nodes)
       ctx.globalAlpha = 1;
       ctx.fillStyle = isActive ? "#0B2922" : "#0B1124";
       ctx.strokeStyle = isActive
         ? (isExact ? "#FBBF24" : rec.visual.activeColor)
         : rec.visual.idleColor;
       ctx.lineWidth = isActive ? 2.4 : 1.6;
+      if (rec.absorbsBeam === false) {
+        ctx.setLineDash([5, 3]);
+      }
       ctx.beginPath();
       ctx.arc(0, 0, r, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
+      ctx.setLineDash([]);
 
       // Inner target reticle ring
       ctx.strokeStyle = isActive ? "#FDE68A" : "rgba(34, 211, 238, 0.35)";
@@ -758,7 +762,7 @@
         ctx.textAlign = "center";
         ctx.textBaseline = "bottom";
         ctx.fillStyle = "#FBBF24";
-        ctx.fillText("EXACT", 0, -r - 8);
+        ctx.fillText("★ EXACT", 0, -r - 8);
       }
 
       // Receiver label below

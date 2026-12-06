@@ -139,54 +139,96 @@
 
     // HUD buttons
     if (elements.btnRestart) {
-      elements.btnRestart.addEventListener("click", Game.restartLevel);
+      elements.btnRestart.addEventListener("click", function () {
+        if (NS.Audio) NS.Audio.playMenuClick();
+        Game.restartLevel();
+      });
     }
     if (elements.btnPause) {
-      elements.btnPause.addEventListener("click", Game.pauseGame);
+      elements.btnPause.addEventListener("click", function () {
+        if (NS.Audio) NS.Audio.playMenuClick();
+        Game.pauseGame();
+      });
     }
     if (elements.btnMainMenu) {
-      elements.btnMainMenu.addEventListener("click", Game.goToMainMenu);
+      elements.btnMainMenu.addEventListener("click", function () {
+        if (NS.Audio) NS.Audio.playMenuClick();
+        Game.goToMainMenu();
+      });
     }
 
     // Pause screen buttons
     if (elements.btnPauseResume) {
-      elements.btnPauseResume.addEventListener("click", Game.resumeGame);
+      elements.btnPauseResume.addEventListener("click", function () {
+        if (NS.Audio) NS.Audio.playMenuClick();
+        Game.resumeGame();
+      });
     }
     if (elements.btnPauseRestart) {
-      elements.btnPauseRestart.addEventListener("click", Game.restartLevel);
+      elements.btnPauseRestart.addEventListener("click", function () {
+        if (NS.Audio) NS.Audio.playMenuClick();
+        Game.restartLevel();
+      });
     }
     if (elements.btnPauseMenu) {
-      elements.btnPauseMenu.addEventListener("click", Game.goToMainMenu);
+      elements.btnPauseMenu.addEventListener("click", function () {
+        if (NS.Audio) NS.Audio.playMenuClick();
+        Game.goToMainMenu();
+      });
     }
 
-    // Victory screen buttons (prepared for future phases)
+    // Victory screen buttons
     if (elements.btnVictoryNext) {
-      elements.btnVictoryNext.addEventListener("click", Game.handleVictoryNext);
+      elements.btnVictoryNext.addEventListener("click", function () {
+        if (NS.Audio) NS.Audio.playMenuClick();
+        Game.handleVictoryNext();
+      });
     }
     if (elements.btnVictoryReplay) {
-      elements.btnVictoryReplay.addEventListener("click", Game.restartLevel);
+      elements.btnVictoryReplay.addEventListener("click", function () {
+        if (NS.Audio) NS.Audio.playMenuClick();
+        Game.restartLevel();
+      });
     }
     if (elements.btnVictoryMenu) {
-      elements.btnVictoryMenu.addEventListener("click", Game.goToMainMenu);
+      elements.btnVictoryMenu.addEventListener("click", function () {
+        if (NS.Audio) NS.Audio.playMenuClick();
+        Game.goToMainMenu();
+      });
     }
 
-    // Defeat screen buttons (prepared for future phases)
+    // Defeat screen buttons
     if (elements.btnDefeatRetry) {
-      elements.btnDefeatRetry.addEventListener("click", Game.restartLevel);
+      elements.btnDefeatRetry.addEventListener("click", function () {
+        if (NS.Audio) NS.Audio.playMenuClick();
+        Game.restartLevel();
+      });
     }
     if (elements.btnDefeatMenu) {
-      elements.btnDefeatMenu.addEventListener("click", Game.goToMainMenu);
+      elements.btnDefeatMenu.addEventListener("click", function () {
+        if (NS.Audio) NS.Audio.playMenuClick();
+        Game.goToMainMenu();
+      });
     }
 
     // Campaign Completion screen buttons
     if (elements.btnCampaignReplay) {
-      elements.btnCampaignReplay.addEventListener("click", Game.restartLevel);
+      elements.btnCampaignReplay.addEventListener("click", function () {
+        if (NS.Audio) NS.Audio.playMenuClick();
+        Game.restartLevel();
+      });
     }
     if (elements.btnCampaignLevels) {
-      elements.btnCampaignLevels.addEventListener("click", Game.openLevelSelect);
+      elements.btnCampaignLevels.addEventListener("click", function () {
+        if (NS.Audio) NS.Audio.playMenuClick();
+        Game.openLevelSelect();
+      });
     }
     if (elements.btnCampaignMenu) {
-      elements.btnCampaignMenu.addEventListener("click", Game.goToMainMenu);
+      elements.btnCampaignMenu.addEventListener("click", function () {
+        if (NS.Audio) NS.Audio.playMenuClick();
+        Game.goToMainMenu();
+      });
     }
 
     // Global Escape shortcut for Pause / Resume and sub-menu Back
@@ -406,21 +448,44 @@
       }
     }
 
+    if (elements.btnMenuPlay) {
+      const hasProgress =
+        gameState.highestUnlockedLevel > 1 ||
+        Boolean(gameState.completedLevels && gameState.completedLevels[1]);
+      elements.btnMenuPlay.textContent = hasProgress
+        ? "Continue (Lv " + gameState.highestUnlockedLevel + ")"
+        : "Play";
+    }
+
     if (elements.hudLevel) {
-      elements.hudLevel.textContent = String(gameState.currentLevel);
+      const levelMeta = gameState.currentLevelTitle
+        ? gameState.currentLevel + " • " + gameState.currentLevelTitle + " (" + gameState.currentLevelDifficulty + ")"
+        : String(gameState.currentLevel);
+      elements.hudLevel.textContent = levelMeta;
     }
     if (elements.hudMoves) {
-      elements.hudMoves.textContent = String(gameState.movesRemaining);
       const isLowMoves =
         typeof gameState.movesRemaining === "number" && gameState.movesRemaining <= 2;
+      elements.hudMoves.textContent = isLowMoves
+        ? String(gameState.movesRemaining) + " (!)"
+        : String(gameState.movesRemaining);
       elements.hudMoves.classList.toggle("is-low-moves", isLowMoves);
     }
     if (elements.hudReceivers) {
-      elements.hudReceivers.textContent = String(gameState.receiversStatus);
+      elements.hudReceivers.textContent = gameState.allReceiversActivated
+        ? "✓ " + String(gameState.receiversStatus)
+        : String(gameState.receiversStatus);
       elements.hudReceivers.classList.toggle("is-complete", Boolean(gameState.allReceiversActivated));
     }
     if (elements.hudStatus) {
-      elements.hudStatus.textContent = String(gameState.statusMessage);
+      const rawStatus = String(gameState.statusMessage);
+      const isWarn = rawStatus.indexOf("Blocked") !== -1 || rawStatus.indexOf("Obstruction") !== -1 || rawStatus.indexOf("Out of Moves") !== -1;
+      const isStab = rawStatus.indexOf("Stabilizing") !== -1;
+      const isRefund = rawStatus.indexOf("Refunded") !== -1;
+      elements.hudStatus.textContent = isWarn ? "⚠ " + rawStatus : rawStatus;
+      elements.hudStatus.classList.toggle("is-warning", isWarn);
+      elements.hudStatus.classList.toggle("is-stabilizing", isStab);
+      elements.hudStatus.classList.toggle("is-refund", isRefund);
     }
 
     if (elements.levelGuidance) {
