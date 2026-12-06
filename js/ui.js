@@ -12,6 +12,7 @@
   let elements = null;
   let isInitialized = false;
   let lastRenderedScreen = null;
+  let lastMenuContext = null;
 
   /**
    * Caches references to all HUD, button, and overlay DOM elements.
@@ -531,9 +532,7 @@
       if (elements.btnVictoryNext) {
         const nextUnlocked = NS.Game && NS.Game.isLevelUnlocked(gameState.currentLevel + 1);
         elements.btnVictoryNext.disabled = !nextUnlocked;
-        elements.btnVictoryNext.textContent = nextUnlocked
-          ? "Next Level"
-          : "Next Level (Phase 13)";
+        elements.btnVictoryNext.textContent = "Next Level";
       }
     }
 
@@ -606,8 +605,11 @@
       renderLevelCards(gameState.levels);
     }
 
-    if (NS.App && typeof NS.App.resizeCanvas === "function") {
-      NS.App.resizeCanvas();
+    if (lastMenuContext !== isMenuContext) {
+      lastMenuContext = isMenuContext;
+      if (NS.App && typeof NS.App.resizeCanvas === "function") {
+        NS.App.resizeCanvas();
+      }
     }
 
     if (shouldFocus && lastRenderedScreen !== gameState.screen) {

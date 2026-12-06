@@ -669,13 +669,17 @@
 
       ctx.restore();
 
-      // Unrotated label & angle readout badge
+      // Unrotated label & angle readout badge (cached text width to avoid per-frame measureText)
       ctx.font = "600 11px monospace";
       ctx.textAlign = "center";
       ctx.textBaseline = "top";
       const badgeText = ref.label + " " + Math.round(ref.angle) + "°" + (ref.locked ? " [L]" : "");
+      if (ref._badgeText !== badgeText) {
+        ref._badgeText = badgeText;
+        ref._badgeWidth = ctx.measureText(badgeText).width + 10;
+      }
+      const textWidth = ref._badgeWidth;
       ctx.fillStyle = "rgba(8, 11, 24, 0.78)";
-      const textWidth = ctx.measureText(badgeText).width + 10;
       ctx.fillRect(-textWidth * 0.5, 22, textWidth, 16);
       ctx.fillStyle = ref.selected ? "#FBBF24" : "#E2E8F0";
       ctx.fillText(badgeText, 0, 24);
