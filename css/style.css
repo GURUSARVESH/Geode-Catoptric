@@ -1,4 +1,660 @@
 /*
  * G1263 – Geode Catoptric
- * Main stylesheet (to be implemented in Phase 4).
+ * Phase 4: Crystalline Geode Theme, HUD, Overlay Panels & Responsive Layout
  */
+
+/* ==========================================================================
+   1. Design Tokens (CSS Custom Properties)
+   ========================================================================== */
+:root {
+  /* Core Geode Palette */
+  --color-bg-geode: #080B18;
+  --color-bg-cavern: #0E1329;
+  --color-surface: rgba(16, 23, 48, 0.84);
+  --color-surface-elevated: rgba(23, 31, 64, 0.92);
+  --color-surface-card: rgba(13, 18, 39, 0.88);
+
+  --color-amethyst: #7C3AED;
+  --color-amethyst-soft: rgba(124, 58, 237, 0.24);
+  --color-cyan: #22D3EE;
+  --color-cyan-soft: rgba(34, 211, 238, 0.2);
+  --color-gold: #FBBF24;
+  --color-gold-soft: rgba(251, 191, 36, 0.2);
+  --color-ice: #E2E8F0;
+  --color-muted: #94A3B8;
+  --color-red: #F43F5E;
+  --color-red-soft: rgba(244, 63, 94, 0.22);
+
+  /* Borders & Glows */
+  --border-subtle: rgba(148, 163, 184, 0.22);
+  --border-cyan: rgba(34, 211, 238, 0.55);
+  --border-amethyst: rgba(124, 58, 237, 0.5);
+  --shadow-canvas:
+    0 0 0 1px rgba(34, 211, 238, 0.35),
+    0 0 28px rgba(34, 211, 238, 0.18),
+    0 18px 46px rgba(124, 58, 237, 0.28),
+    0 10px 28px rgba(0, 0, 0, 0.65);
+  --shadow-panel:
+    0 0 0 1px rgba(124, 58, 237, 0.35),
+    0 16px 40px rgba(8, 11, 24, 0.85),
+    0 0 32px rgba(34, 211, 238, 0.14);
+
+  /* Typography */
+  --font-sans: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, "Roboto", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+
+  /* Spacing Scale */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+
+  /* Radii & Transitions */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --transition-fast: 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  --transition-smooth: 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* ==========================================================================
+   2. Base Reset & Crystalline Geode Background
+   ========================================================================== */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  font-size: 16px;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-4) var(--space-4) var(--space-3);
+  font-family: var(--font-sans);
+  color: var(--color-ice);
+  background-color: var(--color-bg-geode);
+  /* Layered geode cavern atmosphere + subtle crystalline facet pattern */
+  background-image:
+    radial-gradient(circle at 15% 18%, rgba(124, 58, 237, 0.24) 0%, transparent 45%),
+    radial-gradient(circle at 86% 22%, rgba(34, 211, 238, 0.16) 0%, transparent 42%),
+    radial-gradient(circle at 50% 88%, rgba(124, 58, 237, 0.18) 0%, transparent 50%),
+    repeating-linear-gradient(
+      60deg,
+      rgba(34, 211, 238, 0.028) 0px,
+      rgba(34, 211, 238, 0.028) 1px,
+      transparent 1px,
+      transparent 44px
+    ),
+    repeating-linear-gradient(
+      -60deg,
+      rgba(124, 58, 237, 0.035) 0px,
+      rgba(124, 58, 237, 0.035) 1px,
+      transparent 1px,
+      transparent 44px
+    ),
+    linear-gradient(160deg, #080B18 0%, #0E1329 52%, #070A15 100%);
+  background-attachment: fixed;
+  overflow-x: hidden;
+  line-height: 1.45;
+}
+
+/* Reusable utility classes for hiding/showing overlay panels */
+.is-hidden {
+  display: none !important;
+}
+
+.is-visible {
+  display: flex !important;
+}
+
+/* ==========================================================================
+   3. Game Header & Title
+   ========================================================================== */
+.game-header {
+  width: 100%;
+  max-width: 980px;
+  text-align: center;
+  margin-bottom: var(--space-3);
+  position: relative;
+}
+
+.game-header h1 {
+  margin: 0;
+  font-size: clamp(1.45rem, 2.8vw, 2.15rem);
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-ice);
+  text-shadow:
+    0 0 14px rgba(34, 211, 238, 0.45),
+    0 0 30px rgba(124, 58, 237, 0.45);
+}
+
+/* Subtle crystal facet accent rule under title */
+.game-header::after {
+  content: "";
+  display: block;
+  width: min(260px, 60%);
+  height: 2px;
+  margin: var(--space-2) auto 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--color-amethyst) 25%,
+    var(--color-cyan) 50%,
+    var(--color-amethyst) 75%,
+    transparent 100%
+  );
+  border-radius: 999px;
+  opacity: 0.85;
+}
+
+.game-subtitle {
+  margin: var(--space-1) 0 0;
+  font-size: 0.85rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-cyan);
+  opacity: 0.9;
+}
+
+/* ==========================================================================
+   4. Main Centered Game Container
+   ========================================================================== */
+.game-container {
+  width: 100%;
+  max-width: 980px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  flex: 1 0 auto;
+  justify-content: center;
+}
+
+/* ==========================================================================
+   5. Heads-Up Display (HUD)
+   ========================================================================== */
+.hud {
+  width: 100%;
+  max-width: 960px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-surface);
+  border: 1px solid var(--border-amethyst);
+  border-radius: var(--radius-lg);
+  box-shadow:
+    inset 0 1px 0 rgba(226, 232, 240, 0.08),
+    0 10px 26px rgba(8, 11, 24, 0.65);
+  backdrop-filter: blur(10px);
+}
+
+.hud-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 1 1 auto;
+}
+
+.hud-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0.42rem 0.78rem;
+  background: var(--color-surface-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  font-size: 0.88rem;
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.hud-item:hover {
+  border-color: rgba(34, 211, 238, 0.4);
+}
+
+.hud-label {
+  color: var(--color-muted);
+  font-size: 0.76rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.hud-value {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  color: var(--color-ice);
+}
+
+/* Distinct indicator colors for clarity at a glance */
+#hud-level {
+  color: #C4B5FD;
+}
+
+#hud-moves {
+  color: var(--color-gold);
+}
+
+#hud-receivers {
+  color: var(--color-cyan);
+}
+
+#hud-status {
+  font-family: var(--font-sans);
+  font-size: 0.84rem;
+  color: var(--color-ice);
+}
+
+.hud-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* ==========================================================================
+   6. Buttons (Modern Crystal Controls & Accessible States)
+   ========================================================================== */
+button {
+  appearance: none;
+  font-family: inherit;
+  font-size: 0.86rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: var(--color-ice);
+  background: linear-gradient(180deg, rgba(35, 45, 88, 0.92) 0%, rgba(19, 25, 54, 0.96) 100%);
+  border: 1px solid rgba(148, 163, 184, 0.34);
+  border-radius: var(--radius-sm);
+  padding: 0.5rem 0.95rem;
+  cursor: pointer;
+  box-shadow:
+    inset 0 1px 0 rgba(226, 232, 240, 0.12),
+    0 3px 10px rgba(0, 0, 0, 0.35);
+  transition:
+    transform var(--transition-fast),
+    border-color var(--transition-fast),
+    box-shadow var(--transition-fast),
+    background var(--transition-fast),
+    color var(--transition-fast);
+}
+
+button:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: var(--color-cyan);
+  color: #FFFFFF;
+  box-shadow:
+    inset 0 1px 0 rgba(226, 232, 240, 0.2),
+    0 0 16px rgba(34, 211, 238, 0.3),
+    0 6px 14px rgba(0, 0, 0, 0.45);
+}
+
+button:active:not(:disabled) {
+  transform: translateY(1px) scale(0.985);
+  box-shadow:
+    inset 0 2px 4px rgba(0, 0, 0, 0.45),
+    0 0 8px rgba(34, 211, 238, 0.2);
+}
+
+button:focus-visible {
+  outline: 2px solid var(--color-gold);
+  outline-offset: 2px;
+  border-color: var(--color-gold);
+}
+
+button:disabled {
+  opacity: 0.46;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
+/* Specific button accents */
+#btn-restart {
+  border-color: rgba(251, 191, 36, 0.45);
+  color: #FDE68A;
+}
+
+#btn-restart:hover:not(:disabled) {
+  border-color: var(--color-gold);
+  box-shadow: 0 0 16px rgba(251, 191, 36, 0.28), 0 6px 14px rgba(0, 0, 0, 0.45);
+}
+
+#btn-pause {
+  border-color: rgba(34, 211, 238, 0.45);
+  color: #A5F3FC;
+}
+
+#btn-main-menu {
+  border-color: rgba(124, 58, 237, 0.55);
+  color: #DDD6FE;
+}
+
+#btn-main-menu:hover:not(:disabled) {
+  border-color: var(--color-amethyst);
+  box-shadow: 0 0 16px rgba(124, 58, 237, 0.35), 0 6px 14px rgba(0, 0, 0, 0.45);
+}
+
+.btn-primary {
+  background: linear-gradient(135deg, rgba(124, 58, 237, 0.9) 0%, rgba(14, 116, 144, 0.92) 100%);
+  border-color: var(--color-cyan);
+  color: #FFFFFF;
+}
+
+.btn-gold {
+  background: linear-gradient(135deg, rgba(217, 119, 6, 0.9) 0%, rgba(251, 191, 36, 0.85) 100%);
+  border-color: var(--color-gold);
+  color: #080B18;
+  font-weight: 700;
+}
+
+.btn-danger {
+  background: linear-gradient(135deg, rgba(190, 18, 60, 0.9) 0%, rgba(244, 63, 94, 0.88) 100%);
+  border-color: var(--color-red);
+  color: #FFFFFF;
+}
+
+/* ==========================================================================
+   7. Stage Viewport & Canvas Wrapper (960x540 16:9 Preserved)
+   ========================================================================== */
+.stage-viewport {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 auto;
+}
+
+.canvas-wrapper {
+  position: relative;
+  padding: 4px;
+  border-radius: var(--radius-lg);
+  background: linear-gradient(
+    135deg,
+    rgba(34, 211, 238, 0.45) 0%,
+    rgba(124, 58, 237, 0.45) 50%,
+    rgba(34, 211, 238, 0.35) 100%
+  );
+  box-shadow: var(--shadow-canvas);
+  max-width: 100%;
+}
+
+/* Decorative crystal corner brackets */
+.canvas-wrapper::before,
+.canvas-wrapper::after {
+  content: "";
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.canvas-wrapper::before {
+  top: -3px;
+  left: -3px;
+  border-top: 2px solid var(--color-cyan);
+  border-left: 2px solid var(--color-cyan);
+  border-top-left-radius: var(--radius-lg);
+}
+
+.canvas-wrapper::after {
+  bottom: -3px;
+  right: -3px;
+  border-bottom: 2px solid var(--color-gold);
+  border-right: 2px solid var(--color-gold);
+  border-bottom-right-radius: var(--radius-lg);
+}
+
+#game-canvas {
+  display: block;
+  max-width: 100%;
+  border-radius: calc(var(--radius-lg) - 3px);
+  background-color: var(--color-bg-geode);
+}
+
+/* ==========================================================================
+   8. Overlay Screens (Main Menu, Pause, Victory, Defeat)
+   ========================================================================== */
+.screens-container {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-4);
+  border-radius: var(--radius-lg);
+  pointer-events: none;
+  background: transparent;
+  transition: background var(--transition-smooth);
+}
+
+/* Dim & blur backdrop automatically whenever any overlay panel is visible */
+.screens-container.is-active,
+.screens-container:has(.screen-panel:not(.is-hidden)) {
+  pointer-events: auto;
+  background: rgba(8, 11, 24, 0.74);
+  backdrop-filter: blur(5px);
+}
+
+.screen-panel {
+  position: relative;
+  width: min(440px, 100%);
+  max-height: calc(100% - 0.75rem);
+  overflow-y: auto;
+  padding: var(--space-5);
+  border-radius: var(--radius-lg);
+  background: linear-gradient(165deg, rgba(20, 27, 58, 0.96) 0%, rgba(10, 14, 31, 0.97) 100%);
+  border: 1px solid var(--border-cyan);
+  box-shadow: var(--shadow-panel);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.screen-panel::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 14%;
+  right: 14%;
+  height: 3px;
+  border-radius: 0 0 999px 999px;
+  background: linear-gradient(90deg, var(--color-amethyst), var(--color-cyan), var(--color-amethyst));
+}
+
+.screen-panel h2 {
+  margin: var(--space-1) 0 0;
+  font-size: 1.4rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--color-ice);
+}
+
+.screen-subtitle {
+  margin: 0;
+  font-size: 0.92rem;
+  color: var(--color-muted);
+  max-width: 36ch;
+}
+
+.screen-actions {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+.screen-actions button {
+  min-width: 126px;
+}
+
+/* Theme variants per overlay type */
+.screen-panel--menu {
+  border-color: var(--border-amethyst);
+}
+
+.screen-panel--menu h2 {
+  color: var(--color-cyan);
+}
+
+.screen-panel--pause {
+  border-color: var(--border-cyan);
+}
+
+.screen-panel--victory {
+  border-color: rgba(251, 191, 36, 0.65);
+}
+
+.screen-panel--victory::before {
+  background: linear-gradient(90deg, var(--color-cyan), var(--color-gold), var(--color-cyan));
+}
+
+.screen-panel--victory h2 {
+  color: var(--color-gold);
+}
+
+.screen-panel--defeat {
+  border-color: rgba(244, 63, 94, 0.65);
+}
+
+.screen-panel--defeat::before {
+  background: linear-gradient(90deg, var(--color-amethyst), var(--color-red), var(--color-amethyst));
+}
+
+.screen-panel--defeat h2 {
+  color: var(--color-red);
+}
+
+/* ==========================================================================
+   9. Footer
+   ========================================================================== */
+.game-footer {
+  width: 100%;
+  max-width: 980px;
+  text-align: center;
+  margin-top: var(--space-3);
+  color: var(--color-muted);
+  font-size: 0.78rem;
+  letter-spacing: 0.04em;
+}
+
+.game-footer p {
+  margin: 0;
+}
+
+/* ==========================================================================
+   10. Responsive Breakpoints (Laptop, Tablet, Mobile)
+   ========================================================================== */
+@media (max-width: 900px) {
+  body {
+    padding: var(--space-3);
+  }
+
+  .hud {
+    padding: var(--space-3);
+  }
+
+  .hud-stats {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+
+  .hud-item {
+    justify-content: space-between;
+  }
+
+  .hud-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
+
+@media (max-width: 600px) {
+  body {
+    padding: var(--space-2);
+  }
+
+  .game-header {
+    margin-bottom: var(--space-2);
+  }
+
+  .game-subtitle {
+    font-size: 0.74rem;
+    letter-spacing: 0.08em;
+  }
+
+  .hud {
+    padding: var(--space-2) var(--space-3);
+    gap: var(--space-2);
+  }
+
+  .hud-item {
+    padding: 0.35rem 0.6rem;
+    font-size: 0.8rem;
+  }
+
+  .hud-actions {
+    justify-content: stretch;
+  }
+
+  .hud-actions button {
+    flex: 1 1 auto;
+    padding: 0.45rem 0.65rem;
+    font-size: 0.8rem;
+  }
+
+  /* On small screens, allow active overlays to sit comfortably over the full viewport */
+  .screens-container.is-active,
+  .screens-container:has(.screen-panel:not(.is-hidden)) {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    border-radius: 0;
+  }
+}
+
+@media (max-width: 400px) {
+  .hud-stats {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ==========================================================================
+   11. Accessibility: Reduced Motion
+   ========================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
