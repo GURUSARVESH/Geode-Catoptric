@@ -18,11 +18,11 @@
    * @param {HTMLCanvasElement} canvas
    */
   function resizeCanvas(canvas) {
-    const horizontalPadding = 32;
+    const horizontalPadding = window.innerWidth <= 600 ? 24 : 44;
     const maxWidth = Math.min(window.innerWidth - horizontalPadding, LOGICAL_WIDTH);
-    const maxHeight = Math.max(240, window.innerHeight * 0.65);
+    const maxHeight = Math.max(180, window.innerHeight * 0.65);
 
-    let displayWidth = Math.max(320, maxWidth);
+    let displayWidth = Math.max(240, maxWidth);
     let displayHeight = displayWidth / ASPECT_RATIO;
 
     if (displayHeight > maxHeight) {
