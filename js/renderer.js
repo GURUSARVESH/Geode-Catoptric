@@ -749,7 +749,8 @@
       ctx.textAlign = "center";
       ctx.textBaseline = "top";
       ctx.fillStyle = isActive ? "#A7F3D0" : "#94A3B8";
-      ctx.fillText(rec.label || "RX", 0, r + 8);
+      const passSuffix = rec.absorbsBeam === false ? " [PASS]" : "";
+      ctx.fillText((rec.label || "RX") + passSuffix, 0, r + 8);
 
       ctx.restore();
     }
