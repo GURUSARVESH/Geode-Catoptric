@@ -344,7 +344,7 @@
     );
   }
 
-  function renderBeamImpact(ctx, point, pulse) {
+  function renderBeamImpact(ctx, point, pulse, hitType) {
     if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) {
       return;
     }
@@ -352,19 +352,31 @@
     ctx.save();
     ctx.translate(point.x, point.y);
 
+    const isReflection = hitType === "reflector";
+    const scale = isReflection ? 0.88 : 1;
+
     if (impactGlowGradient) {
-      ctx.globalAlpha = 0.88 * pulse;
+      ctx.globalAlpha = (isReflection ? 0.95 : 0.85) * pulse;
       ctx.fillStyle = impactGlowGradient;
       ctx.beginPath();
-      ctx.arc(0, 0, 20, 0, Math.PI * 2);
+      ctx.arc(0, 0, 20 * scale, 0, Math.PI * 2);
       ctx.fill();
     }
 
+    if (isReflection) {
+      ctx.globalAlpha = 0.72 * pulse;
+      ctx.strokeStyle = "#22D3EE";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, 7, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
     // Crisp warm-white contact core
-    ctx.globalAlpha = 0.95;
+    ctx.globalAlpha = 0.96;
     ctx.fillStyle = "#FFFDF5";
     ctx.beginPath();
-    ctx.arc(0, 0, 3, 0, Math.PI * 2);
+    ctx.arc(0, 0, isReflection ? 3.2 : 2.8, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.restore();
@@ -425,7 +437,7 @@
       ctx.lineTo(seg.end.x, seg.end.y);
       ctx.stroke();
 
-      renderBeamImpact(ctx, seg.end, pulse);
+      renderBeamImpact(ctx, seg.end, pulse, seg.hitType);
     }
 
     ctx.restore();
