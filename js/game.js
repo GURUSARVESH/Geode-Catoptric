@@ -34,7 +34,12 @@
     currentLevel: 1,
     highestUnlockedLevel: 1,
     soundEnabled: true,
+    moveBudget: 0,
     movesRemaining: "--",
+    movesUsed: 0,
+    refundsEarned: 0,
+    rewardedReceiverIds: {},
+    refundNotice: "",
     receiversStatus: "0 / 0",
     allReceiversActivated: false,
     statusMessage: "Main Menu",
@@ -46,6 +51,8 @@
     beamDirty: false,
     debugMode: false
   };
+
+  let refundNoticeTimer = null;
 
   // Reusable render snapshot object to avoid per-frame allocations in RAF loop
   const renderSnapshot = {
@@ -172,12 +179,78 @@
   }
 
   /**
-   * Initializes the configurable SunlightSource and Reflectors for the active chamber.
+   * Clears any active exact-match refund notification banner cleanly.
+   */
+  function clearRefundNotice() {
+    if (refundNoticeTimer !== null) {
+      global.clearTimeout(refundNoticeTimer);
+      refundNoticeTimer = null;
+    }
+    state.refundNotice = "";
+  }
+
+  /**
+   * Displays a brief visual notification when a qualifying exact-match refund is awarded.
+   * @param {string} receiverLabel
+   */
+  function triggerRefundNotice(receiverLabel) {
+    clearRefundNotice();
+    state.refundNotice = "Exact Match (" + receiverLabel + ")! +1 Move Refunded";
+    refundNoticeTimer = global.setTimeout(function () {
+      state.refundNotice = "";
+      refundNoticeTimer = null;
+      syncView(false);
+    }, 2400);
+  }
+
+  /**
+   * Evaluates whether any receiver earned a new qualifying exact-match move refund.
+   * Each receiver can award at most one refund per level attempt, and remaining
+   * moves never exceed the initial move budget.
+   */
+  function evaluateExactMatchRefunds() {
+    for (let i = 0; i < state.receivers.length; i += 1) {
+      const rec = state.receivers[i];
+      if (!rec.active || !rec.exactMatch) {
+        continue;
+      }
+
+      if (state.rewardedReceiverIds[rec.id]) {
+        continue;
+      }
+
+      state.rewardedReceiverIds[rec.id] = true;
+      state.refundsEarned += 1;
+
+      if (typeof state.movesRemaining === "number" && state.movesRemaining < state.moveBudget) {
+        state.movesRemaining = Math.min(state.moveBudget, state.movesRemaining + 1);
+      }
+
+      state.statusMessage = "Exact Match! +1 Move Refunded";
+      triggerRefundNotice(rec.label || rec.id);
+    }
+  }
+
+  /**
+   * Initializes the active chamber configuration (source, reflectors, receivers, move budget).
    * @param {number} levelId
    */
   function initLevelOptics(levelId) {
-    void levelId;
-    if (NS.Objects && typeof NS.Objects.createSunlightSource === "function") {
+    const config =
+      NS.Levels && typeof NS.Levels.getChamberConfig === "function"
+        ? NS.Levels.getChamberConfig(levelId)
+        : null;
+
+    clearRefundNotice();
+    state.rewardedReceiverIds = {};
+    state.refundsEarned = 0;
+    state.movesUsed = 0;
+    state.moveBudget = config && typeof config.moveBudget === "number" ? config.moveBudget : 8;
+    state.movesRemaining = state.moveBudget;
+
+    if (config && config.sunlightSource && NS.Objects && typeof NS.Objects.createSunlightSource === "function") {
+      state.sunlightSource = NS.Objects.createSunlightSource(config.sunlightSource);
+    } else if (NS.Objects && typeof NS.Objects.createSunlightSource === "function") {
       state.sunlightSource = NS.Objects.createSunlightSource({
         id: "sun-1",
         x: 100,
@@ -190,59 +263,25 @@
       state.sunlightSource = null;
     }
 
-    if (NS.Objects && typeof NS.Objects.createReflector === "function") {
-      state.reflectors = [
-        NS.Objects.createReflector({
-          id: "ref-1",
-          label: "R1",
-          x: 420,
-          y: 120,
-          width: 88,
-          initialAngle: 25,
-          minAngle: -45,
-          maxAngle: 135,
-          tiltIncrement: 5,
-          selected: true,
-          locked: false
-        }),
-        NS.Objects.createReflector({
-          id: "ref-2",
-          label: "R2",
-          x: 420,
-          y: 400,
-          width: 88,
-          initialAngle: 210,
-          minAngle: 135,
-          maxAngle: 315,
-          tiltIncrement: 5,
-          selected: false,
-          locked: false
-        })
-      ];
-      state.selectedReflectorId = state.reflectors[0].id;
+    if (config && Array.isArray(config.reflectors) && NS.Objects && typeof NS.Objects.createReflector === "function") {
+      state.reflectors = config.reflectors.map(function (refCfg, idx) {
+        return NS.Objects.createReflector(Object.assign({}, refCfg, { selected: idx === 0 }));
+      });
+      state.selectedReflectorId = state.reflectors.length > 0 ? state.reflectors[0].id : null;
     } else {
       state.reflectors = [];
       state.selectedReflectorId = null;
     }
 
-    if (NS.Objects && typeof NS.Objects.createSolarReceiver === "function") {
-      state.receivers = [
-        NS.Objects.createSolarReceiver({
-          id: "rec-1",
-          label: "RX1",
-          x: 760,
-          y: 400,
-          radius: 22,
-          requiredIntensity: 0.4,
-          exactTolerance: 4.5,
-          absorbsBeam: true
-        })
-      ];
+    if (config && Array.isArray(config.receivers) && NS.Objects && typeof NS.Objects.createSolarReceiver === "function") {
+      state.receivers = config.receivers.map(function (recCfg) {
+        return NS.Objects.createSolarReceiver(recCfg);
+      });
     } else {
       state.receivers = [];
     }
-    state.allReceiversActivated = false;
 
+    state.allReceiversActivated = false;
     state.beamDirty = true;
     recalculateBeam();
   }
@@ -291,13 +330,24 @@
   }
 
   /**
-   * Rotates the currently selected reflector by stepDir (-1 CCW, +1 CW) * tiltIncrement.
-   * Enforces lock and tilt limits safely.
+   * Deterministic move processing pipeline for reflector rotation:
+   * 1. Validate state, move budget, lock & angle limits
+   * 2. Apply new angle
+   * 3. Deduct one move
+   * 4. Recalculate beam path & receiver activation
+   * 5. Evaluate exact-match refunds (max once per receiver per attempt)
+   * 6. Update HUD
+   * 7. Evaluate Victory -> else evaluate Defeat if movesRemaining === 0
    * @param {number} stepDir
-   * @returns {boolean} True if angle actually changed.
+   * @returns {boolean} True if rotation was accepted.
    */
   function rotateSelectedReflector(stepDir) {
-    if (state.screen !== SCREENS.PLAYING || !state.selectedReflectorId) {
+    if (
+      state.screen !== SCREENS.PLAYING ||
+      !state.selectedReflectorId ||
+      typeof state.movesRemaining !== "number" ||
+      state.movesRemaining <= 0
+    ) {
       return false;
     }
 
@@ -314,9 +364,38 @@
       return false;
     }
 
+    // 2. Apply new angle
     ref.angle = nextAngle;
+
+    // 3. Deduct one move
+    state.movesRemaining = Math.max(0, state.movesRemaining - 1);
+    state.movesUsed += 1;
+    state.statusMessage = "Chamber Active";
+
+    // 4-5. Recalculate complete beam path & evaluate receiver activation
     state.beamDirty = true;
     recalculateBeam();
+
+    // 6. Evaluate exact-match refunds (updates status/toast if earned)
+    evaluateExactMatchRefunds();
+
+    // 8. Evaluate victory before defeat so the final move can still win
+    if (state.allReceiversActivated) {
+      state.statusMessage = "Chamber Energized!";
+      state.screen = SCREENS.VICTORY;
+      syncView(true);
+      return true;
+    }
+
+    // 9. Evaluate defeat only if victory has not occurred
+    if (state.movesRemaining <= 0) {
+      state.statusMessage = "Out of Moves";
+      state.screen = SCREENS.DEFEAT;
+      syncView(true);
+      return true;
+    }
+
+    // 7. Update HUD during ongoing play
     syncView(false);
     return true;
   }
@@ -337,7 +416,13 @@
   }
 
   function goToMainMenu() {
+    clearRefundNotice();
     state.statusMessage = "Main Menu";
+    state.moveBudget = 0;
+    state.movesRemaining = "--";
+    state.movesUsed = 0;
+    state.refundsEarned = 0;
+    state.rewardedReceiverIds = {};
     state.sunlightSource = null;
     state.reflectors = [];
     state.receivers = [];
@@ -369,9 +454,7 @@
     }
 
     state.currentLevel = targetLevel;
-    state.movesRemaining = "--";
-    state.receiversStatus = "0 / 0";
-    state.statusMessage = "Sunlight Beam Active";
+    state.statusMessage = "Chamber Active";
     syncChamberEnvironment();
     initLevelOptics(targetLevel);
     setScreen(SCREENS.PLAYING, true);
@@ -389,7 +472,7 @@
     if (state.screen !== SCREENS.PAUSED) {
       return;
     }
-    state.statusMessage = "Sunlight Beam Active";
+    state.statusMessage = "Chamber Active";
     setScreen(SCREENS.PLAYING, true);
   }
 
@@ -403,9 +486,7 @@
 
   function restartLevel() {
     const meta = getLevelMeta(state.currentLevel);
-    state.movesRemaining = "--";
-    state.receiversStatus = "0 / 0";
-    state.statusMessage = "Level " + meta.id + " Reset — Beam Active";
+    state.statusMessage = "Level " + meta.id + " Reset";
     syncChamberEnvironment();
     initLevelOptics(state.currentLevel);
     setScreen(SCREENS.PLAYING, true);
@@ -445,7 +526,11 @@
       currentLevel: state.currentLevel,
       highestUnlockedLevel: state.highestUnlockedLevel,
       soundEnabled: state.soundEnabled,
+      moveBudget: state.moveBudget,
       movesRemaining: state.movesRemaining,
+      movesUsed: state.movesUsed,
+      refundsEarned: state.refundsEarned,
+      refundNotice: state.refundNotice,
       receiversStatus: state.receiversStatus,
       allReceiversActivated: state.allReceiversActivated,
       statusMessage: state.statusMessage,
