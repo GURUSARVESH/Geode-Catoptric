@@ -27,11 +27,13 @@
       return;
     }
 
-    const horizontalPadding = global.innerWidth <= 600 ? 24 : 44;
-    const maxWidth = Math.min(global.innerWidth - horizontalPadding, LOGICAL_WIDTH);
-    const maxHeight = Math.max(180, global.innerHeight * 0.65);
+    const viewportWidth = document.documentElement.clientWidth || global.innerWidth;
+    const viewportHeight = document.documentElement.clientHeight || global.innerHeight;
+    const horizontalPadding = viewportWidth <= 600 ? 28 : 48;
+    const maxWidth = Math.min(viewportWidth - horizontalPadding, LOGICAL_WIDTH);
+    const maxHeight = Math.max(160, viewportHeight * 0.65);
 
-    let displayWidth = Math.max(240, maxWidth);
+    let displayWidth = Math.max(220, maxWidth);
     let displayHeight = displayWidth / ASPECT_RATIO;
 
     if (displayHeight > maxHeight) {
@@ -40,7 +42,7 @@
     }
 
     targetCanvas.style.width = Math.round(displayWidth) + "px";
-    targetCanvas.style.height = Math.round(displayHeight) + "px";
+    targetCanvas.style.height = "auto";
   }
 
   /**

@@ -428,6 +428,8 @@ button:disabled {
 #game-canvas {
   display: block;
   max-width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
   border-radius: calc(var(--radius-lg) - 3px);
   background-color: var(--color-bg-geode);
 }
