@@ -328,13 +328,18 @@
 
   /**
    * Evaluates whether any receiver earned a new qualifying exact-match move refund.
-   * Each receiver can award at most one refund per level attempt, and remaining
-   * moves never exceed the initial move budget.
+   * Requires a genuinely new exact match (not already exact before the rotation),
+   * awards at most one refund per receiver per attempt, and caps at moveBudget.
+   * @param {object} [prevExactMap]
    */
-  function evaluateExactMatchRefunds() {
+  function evaluateExactMatchRefunds(prevExactMap) {
     for (let i = 0; i < state.receivers.length; i += 1) {
       const rec = state.receivers[i];
       if (!rec.active || !rec.exactMatch) {
+        continue;
+      }
+
+      if (prevExactMap && prevExactMap[rec.id]) {
         continue;
       }
 
@@ -545,6 +550,12 @@
       return false;
     }
 
+    // Snapshot prior exact-match status so refunds only fire for genuinely new matches
+    const prevExactMap = {};
+    for (let i = 0; i < state.receivers.length; i += 1) {
+      prevExactMap[state.receivers[i].id] = Boolean(state.receivers[i].exactMatch);
+    }
+
     // 2. Apply new angle
     ref.angle = nextAngle;
     if (NS.Audio) {
@@ -561,7 +572,7 @@
     recalculateBeam(false);
 
     // 6. Evaluate exact-match refunds (updates status/toast if earned)
-    evaluateExactMatchRefunds();
+    evaluateExactMatchRefunds(prevExactMap);
 
     // 8. Evaluate victory (immediate if no moving shards; 0.45s stability lock if shards exist)
     if (state.allReceiversActivated) {
@@ -710,7 +721,16 @@
   }
 
   /**
-   * Opens the temporary Level gameplay screen for the chosen unlocked level.
+   * Starts the player's frontier unlocked level (used by Main Menu Play/Continue).
+   */
+  function continueGame() {
+    const frontier = isLevelUnlocked(state.highestUnlockedLevel)
+      ? state.highestUnlockedLevel
+      : 1;
+    startLevel(frontier);
+  }
+  /**
+   * Starts gameplay for the chosen unlocked level.
    * @param {number} [levelId=1]
    */
   function startLevel(levelId) {
@@ -793,9 +813,12 @@
 
   function getState() {
     const catalog = getCatalog();
+    const meta = getLevelMeta(state.currentLevel);
     return {
       screen: state.screen,
       currentLevel: state.currentLevel,
+      currentLevelTitle: meta ? meta.title : "",
+      currentLevelDifficulty: meta ? meta.difficulty : "",
       highestUnlockedLevel: state.highestUnlockedLevel,
       completedLevels: Object.assign({}, state.completedLevels),
       soundEnabled: state.soundEnabled,
@@ -890,6 +913,7 @@
     goToMainMenu: goToMainMenu,
     openLevelSelect: openLevelSelect,
     openHowToPlay: openHowToPlay,
+    continueGame: continueGame,
     startLevel: startLevel,
     pauseGame: pauseGame,
     resumeGame: resumeGame,

@@ -101,7 +101,7 @@
     if (elements.btnMenuPlay) {
       elements.btnMenuPlay.addEventListener("click", function () {
         if (NS.Audio) NS.Audio.playMenuClick();
-        Game.startLevel(1);
+        Game.continueGame();
       });
     }
     if (elements.btnMenuLevels) {
@@ -311,7 +311,10 @@
     } else if (screen === SCREENS.PAUSED) {
       target = elements.btnPauseResume;
     } else if (screen === SCREENS.VICTORY) {
-      target = elements.btnVictoryNext;
+      target =
+        elements.btnVictoryNext && !elements.btnVictoryNext.disabled
+          ? elements.btnVictoryNext
+          : elements.btnVictoryReplay;
     } else if (screen === SCREENS.DEFEAT) {
       target = elements.btnDefeatRetry;
     } else if (screen === SCREENS.CAMPAIGN_COMPLETE) {
