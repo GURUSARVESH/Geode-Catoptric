@@ -7,13 +7,102 @@
   <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
-  <!-- Phase 3 will build the full HTML foundation and game canvas here. -->
-  <main id="app-root">
+  <!-- Semantic header for the game title -->
+  <header class="game-header">
     <h1>G1263 – Geode Catoptric</h1>
-    <p>Initial project structure ready.</p>
+    <p class="game-subtitle">Quartz-Facet Catoptric Light Puzzle</p>
+  </header>
+
+  <!-- Main game container -->
+  <main id="game-container" class="game-container">
+    <!-- Heads-Up Display (HUD) placeholders -->
+    <section id="hud" class="hud" aria-label="Game Heads-Up Display">
+      <div class="hud-stats">
+        <div class="hud-item">
+          <span class="hud-label">Level:</span>
+          <span id="hud-level" class="hud-value">1</span>
+        </div>
+        <div class="hud-item">
+          <span class="hud-label">Moves Left:</span>
+          <span id="hud-moves" class="hud-value">--</span>
+        </div>
+        <div class="hud-item">
+          <span class="hud-label">Receivers:</span>
+          <span id="hud-receivers" class="hud-value">0 / 0</span>
+        </div>
+        <div class="hud-item">
+          <span class="hud-label">Status:</span>
+          <span id="hud-status" class="hud-value">Ready</span>
+        </div>
+      </div>
+
+      <nav class="hud-actions" aria-label="Game Controls">
+        <button type="button" id="btn-restart">Restart</button>
+        <button type="button" id="btn-pause">Pause</button>
+        <button type="button" id="btn-main-menu">Main Menu</button>
+      </nav>
+    </section>
+
+    <!-- Primary HTML5 Canvas viewport (960x540 logical 16:9 resolution) -->
+    <section id="canvas-wrapper" class="canvas-wrapper" aria-label="Game Canvas Viewport">
+      <canvas id="game-canvas" width="960" height="540">
+        Your browser does not support the HTML5 Canvas element.
+      </canvas>
+    </section>
+
+    <!-- Placeholder overlay screens (styled in Phase 4, wired in Phase 5 & 11) -->
+    <section id="screens-container" class="screens-container" aria-label="Game Screen Overlays">
+      <!-- Main Menu placeholder -->
+      <section id="screen-main-menu" class="screen-panel" aria-labelledby="title-main-menu">
+        <h2 id="title-main-menu">Main Menu (Placeholder)</h2>
+        <p>Welcome to G1263 – Geode Catoptric. Menu navigation will be activated in Phase 5.</p>
+        <div class="screen-actions">
+          <button type="button" id="btn-menu-play" disabled>Play</button>
+          <button type="button" id="btn-menu-levels" disabled>Level Select</button>
+          <button type="button" id="btn-menu-howto" disabled>How to Play</button>
+          <button type="button" id="btn-menu-sound" disabled>Sound: On</button>
+        </div>
+      </section>
+
+      <!-- Pause Screen placeholder -->
+      <section id="screen-pause" class="screen-panel" aria-labelledby="title-pause">
+        <h2 id="title-pause">Game Paused (Placeholder)</h2>
+        <p>Pause controls will be connected in Phase 5.</p>
+        <div class="screen-actions">
+          <button type="button" id="btn-pause-resume" disabled>Resume</button>
+          <button type="button" id="btn-pause-restart" disabled>Restart Level</button>
+          <button type="button" id="btn-pause-menu" disabled>Main Menu</button>
+        </div>
+      </section>
+
+      <!-- Victory Screen placeholder -->
+      <section id="screen-victory" class="screen-panel" aria-labelledby="title-victory">
+        <h2 id="title-victory">Level Completed! (Placeholder)</h2>
+        <p id="victory-summary">All solar receivers activated. Performance summary will appear here.</p>
+        <div class="screen-actions">
+          <button type="button" id="btn-victory-next" disabled>Next Level</button>
+          <button type="button" id="btn-victory-replay" disabled>Replay</button>
+          <button type="button" id="btn-victory-menu" disabled>Main Menu</button>
+        </div>
+      </section>
+
+      <!-- Defeat Screen placeholder -->
+      <section id="screen-defeat" class="screen-panel" aria-labelledby="title-defeat">
+        <h2 id="title-defeat">Out of Moves (Placeholder)</h2>
+        <p id="defeat-summary">Move budget exhausted. Defeat handling will be connected in Phase 11.</p>
+        <div class="screen-actions">
+          <button type="button" id="btn-defeat-retry" disabled>Restart Level</button>
+          <button type="button" id="btn-defeat-menu" disabled>Main Menu</button>
+        </div>
+      </section>
+    </section>
   </main>
 
-  <!-- Script files will be wired cleanly in Phase 3. -->
+  <footer class="game-footer">
+    <p>G1263 – Geode Catoptric | HTML5 Canvas Puzzle Project</p>
+  </footer>
+
+  <!-- Modular Vanilla JavaScript files (deferred execution order preserved) -->
   <script defer src="js/objects.js"></script>
   <script defer src="js/physics.js"></script>
   <script defer src="js/levels.js"></script>
