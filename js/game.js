@@ -36,9 +36,11 @@
     soundEnabled: true,
     movesRemaining: "--",
     receiversStatus: "0 / 0",
+    allReceiversActivated: false,
     statusMessage: "Main Menu",
     sunlightSource: null,
     reflectors: [],
+    receivers: [],
     selectedReflectorId: null,
     beamSegments: [],
     beamDirty: false,
@@ -50,6 +52,7 @@
     screen: SCREENS.MAIN_MENU,
     sunlightSource: null,
     reflectors: [],
+    receivers: [],
     beamSegments: [],
     debugMode: false
   };
@@ -132,7 +135,8 @@
   }
 
   /**
-   * Recomputes light beam segments only when beamDirty is flagged.
+   * Recomputes light beam segments and evaluates solar receiver activation
+   * only when beamDirty is flagged.
    */
   function recalculateBeam() {
     if (!state.beamDirty) {
@@ -149,12 +153,19 @@
         NS.Physics.DEFAULT_BOUNDS,
         {
           reflectors: state.reflectors,
+          receivers: state.receivers,
           maxBounces: 12,
           minIntensity: 0.05
         }
       );
     } else {
       state.beamSegments = [];
+    }
+
+    if (NS.Physics && typeof NS.Physics.evaluateReceivers === "function") {
+      const summary = NS.Physics.evaluateReceivers(state.receivers, state.beamSegments);
+      state.receiversStatus = summary.activatedCount + " / " + summary.totalCount;
+      state.allReceiversActivated = summary.allReceiversActivated;
     }
 
     state.beamDirty = false;
@@ -213,6 +224,24 @@
       state.reflectors = [];
       state.selectedReflectorId = null;
     }
+
+    if (NS.Objects && typeof NS.Objects.createSolarReceiver === "function") {
+      state.receivers = [
+        NS.Objects.createSolarReceiver({
+          id: "rec-1",
+          label: "RX1",
+          x: 760,
+          y: 400,
+          radius: 22,
+          requiredIntensity: 0.4,
+          exactTolerance: 4.5,
+          absorbsBeam: true
+        })
+      ];
+    } else {
+      state.receivers = [];
+    }
+    state.allReceiversActivated = false;
 
     state.beamDirty = true;
     recalculateBeam();
@@ -311,6 +340,8 @@
     state.statusMessage = "Main Menu";
     state.sunlightSource = null;
     state.reflectors = [];
+    state.receivers = [];
+    state.allReceiversActivated = false;
     state.selectedReflectorId = null;
     state.beamSegments = [];
     state.beamDirty = false;
@@ -402,6 +433,7 @@
     renderSnapshot.screen = state.screen;
     renderSnapshot.sunlightSource = state.sunlightSource;
     renderSnapshot.reflectors = state.reflectors;
+    renderSnapshot.receivers = state.receivers;
     renderSnapshot.beamSegments = state.beamSegments;
     renderSnapshot.debugMode = state.debugMode;
     return renderSnapshot;
@@ -415,8 +447,14 @@
       soundEnabled: state.soundEnabled,
       movesRemaining: state.movesRemaining,
       receiversStatus: state.receiversStatus,
+      allReceiversActivated: state.allReceiversActivated,
       statusMessage: state.statusMessage,
-      reflectors: state.reflectors,
+      reflectors: state.reflectors.map(function (ref) {
+        return Object.assign({}, ref);
+      }),
+      receivers: state.receivers.map(function (rec) {
+        return Object.assign({}, rec);
+      }),
       selectedReflectorId: state.selectedReflectorId,
       debugMode: state.debugMode,
       levels: LEVEL_CATALOG.map(function (lvl) {
