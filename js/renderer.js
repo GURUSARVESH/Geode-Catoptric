@@ -540,6 +540,121 @@
     ctx.restore();
   }
 
+  function renderReflectors(ctx, reflectors, time, freezeMotion) {
+    if (!reflectors || reflectors.length === 0) {
+      return;
+    }
+
+    const pulse = freezeMotion ? 1 : 0.85 + 0.15 * Math.sin(time * 2.8);
+
+    for (let i = 0; i < reflectors.length; i += 1) {
+      const ref = reflectors[i];
+      const halfW = ref.width * 0.5;
+      const rad = (ref.angle * Math.PI) / 180;
+
+      ctx.save();
+      ctx.translate(ref.x, ref.y);
+
+      // Selection ring & soft aura (drawn before mirror rotation)
+      if (ref.selected) {
+        ctx.save();
+        ctx.globalAlpha = 0.22 * pulse;
+        ctx.fillStyle = "#22D3EE";
+        ctx.beginPath();
+        ctx.arc(0, 0, halfW + 14, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.globalAlpha = 0.88;
+        ctx.strokeStyle = "#FBBF24";
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([6, 5]);
+        ctx.beginPath();
+        ctx.arc(0, 0, halfW + 10, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      ctx.save();
+      ctx.rotate(rad);
+
+      // Parabolic-inspired curved amethyst quartz cradle on the non-reflective back (-y)
+      ctx.fillStyle = ref.locked ? "#1E2238" : "#2B185A";
+      ctx.strokeStyle = ref.selected ? "#22D3EE" : "rgba(124, 58, 237, 0.78)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(-halfW, 0);
+      ctx.quadraticCurveTo(0, -18, halfW, 0);
+      ctx.lineTo(halfW - 6, -4);
+      ctx.quadraticCurveTo(0, -11, -halfW + 6, -4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Effective optical reflective chord at y = 0 (front faces +y)
+      ctx.strokeStyle = ref.selected ? "#22D3EE" : ref.visual.accentColor;
+      ctx.lineWidth = 5;
+      ctx.lineCap = "round";
+      ctx.globalAlpha = 0.36;
+      ctx.beginPath();
+      ctx.moveTo(-halfW, 0);
+      ctx.lineTo(halfW, 0);
+      ctx.stroke();
+
+      // Crisp silver/ice-white mirror surface
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = ref.locked ? "#94A3B8" : ref.visual.mirrorColor;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(-halfW, 0);
+      ctx.lineTo(halfW, 0);
+      ctx.stroke();
+
+      // Front normal directional indicator (points along local +y = (-sin θ, cos θ))
+      ctx.strokeStyle = ref.selected ? "#FBBF24" : "#22D3EE";
+      ctx.fillStyle = ref.selected ? "#FBBF24" : "#22D3EE";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(0, 3);
+      ctx.lineTo(0, 14);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, 17);
+      ctx.lineTo(-4, 11);
+      ctx.lineTo(4, 11);
+      ctx.closePath();
+      ctx.fill();
+
+      // Center rotation pivot ring & core pin
+      ctx.fillStyle = "#080B18";
+      ctx.strokeStyle = ref.selected ? "#FBBF24" : "#E2E8F0";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = ref.locked ? "#F43F5E" : (ref.selected ? "#FBBF24" : "#22D3EE");
+      ctx.beginPath();
+      ctx.arc(0, 0, 2.3, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+
+      // Unrotated label & angle readout badge
+      ctx.font = "600 11px monospace";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "top";
+      const badgeText = ref.label + " " + Math.round(ref.angle) + "°" + (ref.locked ? " [L]" : "");
+      ctx.fillStyle = "rgba(8, 11, 24, 0.78)";
+      const textWidth = ctx.measureText(badgeText).width + 10;
+      ctx.fillRect(-textWidth * 0.5, 22, textWidth, 16);
+      ctx.fillStyle = ref.selected ? "#FBBF24" : "#E2E8F0";
+      ctx.fillText(badgeText, 0, 24);
+
+      ctx.restore();
+    }
+  }
+
   function renderGameplayLayer(ctx, state, time) {
     if (!state || !isGameplayRenderableScreen(state.screen)) {
       return;
@@ -551,6 +666,7 @@
 
     renderLightBeams(ctx, state.beamSegments, time, freezeMotion);
     renderSunlightSource(ctx, state.sunlightSource, time, freezeMotion);
+    renderReflectors(ctx, state.reflectors, time, freezeMotion);
     renderDebugOverlay(ctx, state);
   }
 

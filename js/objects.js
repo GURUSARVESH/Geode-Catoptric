@@ -409,12 +409,63 @@
     };
   }
 
+  /**
+   * Creates a configurable Quartz-Facet Reflector object.
+   * Simplified Optical Model: Rendered with a parabolic-inspired quartz cradle,
+   * while ray intersection & reflection use a flat effective reflective chord
+   * through (x, y) of length `width`, tangent (cos θ, sin θ), and front normal
+   * (-sin θ, cos θ).
+   * @param {object} config
+   * @returns {object}
+   */
+  function createReflector(config) {
+    const cfg = config || {};
+    const id = typeof cfg.id === "string" && cfg.id ? cfg.id : "ref-1";
+    const label = typeof cfg.label === "string" && cfg.label ? cfg.label : id.toUpperCase();
+    const x = typeof cfg.x === "number" && Number.isFinite(cfg.x) ? cfg.x : 480;
+    const y = typeof cfg.y === "number" && Number.isFinite(cfg.y) ? cfg.y : 270;
+    const width = typeof cfg.width === "number" && cfg.width > 10 ? cfg.width : 88;
+    const minAngle = typeof cfg.minAngle === "number" && Number.isFinite(cfg.minAngle) ? cfg.minAngle : -180;
+    const maxAngle = typeof cfg.maxAngle === "number" && Number.isFinite(cfg.maxAngle) ? cfg.maxAngle : 180;
+    const rawInitial = typeof cfg.initialAngle === "number" && Number.isFinite(cfg.initialAngle)
+      ? cfg.initialAngle
+      : (typeof cfg.angle === "number" && Number.isFinite(cfg.angle) ? cfg.angle : 0);
+    const clampedInitial = Math.min(Math.max(rawInitial, minAngle), maxAngle);
+    const tiltIncrement = typeof cfg.tiltIncrement === "number" && cfg.tiltIncrement > 0 ? cfg.tiltIncrement : 5;
+    const reflectivity = typeof cfg.reflectivity === "number" && Number.isFinite(cfg.reflectivity)
+      ? Math.min(Math.max(cfg.reflectivity, 0), 1)
+      : 0.96;
+
+    return {
+      id: id,
+      label: label,
+      x: x,
+      y: y,
+      width: width,
+      angle: clampedInitial,
+      initialAngle: clampedInitial,
+      minAngle: minAngle,
+      maxAngle: maxAngle,
+      tiltIncrement: tiltIncrement,
+      selected: Boolean(cfg.selected),
+      locked: Boolean(cfg.locked),
+      reflectivity: reflectivity,
+      visual: {
+        mirrorColor: (cfg.visual && cfg.visual.mirrorColor) || "#E2E8F0",
+        accentColor: (cfg.visual && cfg.visual.accentColor) || "#22D3EE",
+        crystalColor: (cfg.visual && cfg.visual.crystalColor) || "#7C3AED",
+        glowColor: (cfg.visual && cfg.visual.glowColor) || "rgba(34, 211, 238, 0.45)"
+      }
+    };
+  }
+
   NS.Objects = {
     createSeededRng: createSeededRng,
     createDecorativeCrystal: createDecorativeCrystal,
     createLuminousParticle: createLuminousParticle,
     createGeodeEnvironment: createGeodeEnvironment,
     createSunlightSource: createSunlightSource,
-    createBeamSegment: createBeamSegment
+    createBeamSegment: createBeamSegment,
+    createReflector: createReflector
   };
 })(window);
