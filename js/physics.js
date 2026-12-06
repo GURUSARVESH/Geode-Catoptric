@@ -349,15 +349,17 @@
   }
 
   /**
-   * Finds the nearest valid intersection along a ray against bounds, reflectors, and absorbing receivers.
+   * Finds the nearest valid intersection along a ray against bounds, reflectors,
+   * absorbing receivers, and active resonant crystal shards.
    * @param {{x: number, y: number}} origin
    * @param {{x: number, y: number}} direction
    * @param {{minX: number, minY: number, maxX: number, maxY: number}} bounds
    * @param {Array<object>} reflectors
    * @param {Array<object>} [receivers]
+   * @param {Array<object>} [shards]
    * @returns {object|null}
    */
-  function findNearestIntersection(origin, direction, bounds, reflectors, receivers) {
+  function findNearestIntersection(origin, direction, bounds, reflectors, receivers, shards) {
     const boundsHit = intersectRayWithBounds(origin, direction, bounds);
     if (!boundsHit) {
       return null;
@@ -370,7 +372,8 @@
       distance: boundsHit.distance,
       normal: boundsHit.normal,
       reflector: null,
-      receiver: null
+      receiver: null,
+      shard: null
     };
 
     if (reflectors && reflectors.length > 0) {
@@ -391,7 +394,8 @@
             distance: segHit.distance,
             normal: geom.normal,
             reflector: ref,
-            receiver: null
+            receiver: null,
+            shard: null
           };
         }
       }
@@ -413,7 +417,31 @@
             distance: circleHit.distance,
             normal: normalize(subtract(origin, { x: rec.x, y: rec.y })),
             reflector: null,
-            receiver: rec
+            receiver: rec,
+            shard: null
+          };
+        }
+      }
+    }
+
+    if (shards && shards.length > 0) {
+      for (let i = 0; i < shards.length; i += 1) {
+        const shard = shards[i];
+        if (!shard || shard.active === false) {
+          continue;
+        }
+
+        const shardHit = intersectRayWithCircle(origin, direction, { x: shard.x, y: shard.y }, shard.radius);
+        if (shardHit && shardHit.distance < bestHit.distance) {
+          bestHit = {
+            hitType: "shard",
+            hitId: shard.id,
+            point: shardHit.entryPoint,
+            distance: shardHit.distance,
+            normal: normalize(subtract(shardHit.entryPoint, { x: shard.x, y: shard.y })),
+            reflector: null,
+            receiver: null,
+            shard: shard
           };
         }
       }
@@ -608,6 +636,14 @@
     const opts = options || {};
     const reflectors = Array.isArray(opts.reflectors) ? opts.reflectors : [];
     const receivers = Array.isArray(opts.receivers) ? opts.receivers : [];
+    const shards = Array.isArray(opts.shards) ? opts.shards : [];
+
+    for (let s = 0; s < shards.length; s += 1) {
+      if (shards[s]) {
+        shards[s].blocking = false;
+      }
+    }
+
     const maxBounces =
       typeof opts.maxBounces === "number" && opts.maxBounces >= 1
         ? Math.floor(opts.maxBounces)
@@ -631,9 +667,13 @@
         break;
       }
 
-      const hit = findNearestIntersection(currentOrigin, currentDir, b, reflectors, receivers);
+      const hit = findNearestIntersection(currentOrigin, currentDir, b, reflectors, receivers, shards);
       if (!hit || !isFiniteVector(hit.point)) {
         break;
+      }
+
+      if (hit.hitType === "shard" && hit.shard) {
+        hit.shard.blocking = true;
       }
 
       const endPoint = {
@@ -904,6 +944,20 @@
 
     const evalLow = evaluateReceivers([rxLowInt], multiSegs);
     record("Insufficient intensity does not activate receiver", evalLow.activatedCount === 0 && !rxLowInt.active);
+
+    // Phase 14 resonant shard obstruction test
+    const blockingShard = { id: "s1", x: 560, y: 400, radius: 18, active: true, blocking: false };
+    const blockedSegs = propagateBeam(srcMulti, bounds, {
+      reflectors: twoMirrors,
+      receivers: [rxDirect],
+      shards: [blockingShard],
+      maxBounces: 8
+    });
+    const evalBlocked = evaluateReceivers([rxDirect], blockedSegs);
+    record(
+      "Resonant shard blocks beam before downstream receiver",
+      blockingShard.blocking && !evalBlocked.allReceiversActivated && blockedSegs[blockedSegs.length - 1].hitType === "shard"
+    );
 
     const passedCount = tests.filter(function (t) {
       return t.passed;
