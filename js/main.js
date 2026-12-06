@@ -31,7 +31,8 @@
     const viewportHeight = document.documentElement.clientHeight || global.innerHeight;
     const horizontalPadding = viewportWidth <= 600 ? 28 : 48;
     const maxWidth = Math.min(viewportWidth - horizontalPadding, LOGICAL_WIDTH);
-    const maxHeight = Math.max(160, viewportHeight * 0.65);
+    const reservedChrome = viewportWidth <= 900 ? 250 : 215;
+    const maxHeight = Math.max(160, Math.min(viewportHeight - reservedChrome, viewportHeight * 0.66));
 
     let displayWidth = Math.max(220, maxWidth);
     let displayHeight = displayWidth / ASPECT_RATIO;
