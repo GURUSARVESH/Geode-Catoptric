@@ -257,14 +257,107 @@
   }
 
   /**
-   * Finds the nearest valid intersection along a ray against Canvas bounds and reflectors.
+   * Shortest Euclidean distance from point P to line segment AB.
+   * @param {{x: number, y: number}} p
+   * @param {{x: number, y: number}} a
+   * @param {{x: number, y: number}} b
+   * @returns {number}
+   */
+  function distancePointToSegment(p, a, b) {
+    if (!isFiniteVector(p) || !isFiniteVector(a) || !isFiniteVector(b)) {
+      return Infinity;
+    }
+    const abx = b.x - a.x;
+    const aby = b.y - a.y;
+    const lenSq = abx * abx + aby * aby;
+    if (lenSq <= EPSILON) {
+      return distance(p, a);
+    }
+    const t = clamp(((p.x - a.x) * abx + (p.y - a.y) * aby) / lenSq, 0, 1);
+    return Math.hypot(p.x - (a.x + abx * t), p.y - (a.y + aby * t));
+  }
+
+  /**
+   * Shortest angular difference in degrees [0, 180] between two angles.
+   * @param {number} aDeg
+   * @param {number} bDeg
+   * @returns {number}
+   */
+  function angularDifference(aDeg, bDeg) {
+    const diff = Math.abs(normalizeAngle(aDeg) - normalizeAngle(bDeg));
+    return diff > 180 ? 360 - diff : diff;
+  }
+
+  /**
+   * Intersects ray P(t) = origin + t * direction with circle (center, radius).
+   * Returns entry distance along the ray and core projection point inside the circle.
+   * @param {{x: number, y: number}} origin
+   * @param {{x: number, y: number}} direction
+   * @param {{x: number, y: number}} center
+   * @param {number} radius
+   * @returns {object|null}
+   */
+  function intersectRayWithCircle(origin, direction, center, radius) {
+    if (!isFiniteVector(origin) || !isFiniteVector(center) || !isFiniteNumber(radius) || radius <= 0) {
+      return null;
+    }
+    const dir = tryNormalize(direction);
+    if (!dir) {
+      return null;
+    }
+
+    const m = subtract(origin, center);
+    const b = dot(m, dir);
+    const c = dot(m, m) - radius * radius;
+
+    // Origin outside circle and ray pointing away
+    if (c > 0 && b > 0) {
+      return null;
+    }
+
+    const disc = b * b - c;
+    if (disc < 0) {
+      return null;
+    }
+
+    const sqrtDisc = Math.sqrt(disc);
+    const tEntry = -b - sqrtDisc;
+    const tExit = -b + sqrtDisc;
+    if (tExit <= RAY_T_EPSILON) {
+      return null;
+    }
+
+    // Closest point to circle center along forward ray (lies inside circle)
+    const tClosest = Math.max(-b, RAY_T_EPSILON);
+    const tHit = tEntry > RAY_T_EPSILON ? tEntry : tClosest;
+    const perpDist = Math.abs(cross(subtract(center, origin), dir));
+
+    return {
+      hit: true,
+      distance: tHit,
+      coreDistance: tClosest,
+      point: {
+        x: origin.x + dir.x * tClosest,
+        y: origin.y + dir.y * tClosest
+      },
+      entryPoint: {
+        x: origin.x + dir.x * tHit,
+        y: origin.y + dir.y * tHit
+      },
+      perpDistance: perpDist
+    };
+  }
+
+  /**
+   * Finds the nearest valid intersection along a ray against bounds, reflectors, and absorbing receivers.
    * @param {{x: number, y: number}} origin
    * @param {{x: number, y: number}} direction
    * @param {{minX: number, minY: number, maxX: number, maxY: number}} bounds
    * @param {Array<object>} reflectors
+   * @param {Array<object>} [receivers]
    * @returns {object|null}
    */
-  function findNearestIntersection(origin, direction, bounds, reflectors) {
+  function findNearestIntersection(origin, direction, bounds, reflectors, receivers) {
     const boundsHit = intersectRayWithBounds(origin, direction, bounds);
     if (!boundsHit) {
       return null;
@@ -276,7 +369,8 @@
       point: boundsHit.point,
       distance: boundsHit.distance,
       normal: boundsHit.normal,
-      reflector: null
+      reflector: null,
+      receiver: null
     };
 
     if (reflectors && reflectors.length > 0) {
@@ -296,13 +390,109 @@
             point: segHit.point,
             distance: segHit.distance,
             normal: geom.normal,
-            reflector: ref
+            reflector: ref,
+            receiver: null
+          };
+        }
+      }
+    }
+
+    if (receivers && receivers.length > 0) {
+      for (let i = 0; i < receivers.length; i += 1) {
+        const rec = receivers[i];
+        if (!rec || rec.absorbsBeam === false) {
+          continue;
+        }
+
+        const circleHit = intersectRayWithCircle(origin, direction, { x: rec.x, y: rec.y }, rec.radius);
+        if (circleHit && circleHit.distance < bestHit.distance) {
+          bestHit = {
+            hitType: "receiver",
+            hitId: rec.id,
+            point: circleHit.point,
+            distance: circleHit.distance,
+            normal: normalize(subtract(origin, { x: rec.x, y: rec.y })),
+            reflector: null,
+            receiver: rec
           };
         }
       }
     }
 
     return bestHit;
+  }
+
+  /**
+   * Evaluates all solar receivers geometrically against the propagated beam segments.
+   * Updates active, exactMatch, and closestDistance without relying on frame counters.
+   * @param {Array<object>} receivers
+   * @param {Array<object>} beamSegments
+   * @returns {{activatedCount: number, totalCount: number, exactCount: number, allReceiversActivated: boolean}}
+   */
+  function evaluateReceivers(receivers, beamSegments) {
+    if (!Array.isArray(receivers) || receivers.length === 0) {
+      return {
+        activatedCount: 0,
+        totalCount: 0,
+        exactCount: 0,
+        allReceiversActivated: false
+      };
+    }
+
+    let activatedCount = 0;
+    let exactCount = 0;
+    const segments = Array.isArray(beamSegments) ? beamSegments : [];
+
+    for (let i = 0; i < receivers.length; i += 1) {
+      const rec = receivers[i];
+      rec.active = false;
+      rec.exactMatch = false;
+      rec.closestDistance = Infinity;
+
+      const center = { x: rec.x, y: rec.y };
+      const reqIntensity = isFiniteNumber(rec.requiredIntensity) ? rec.requiredIntensity : 0.4;
+      const exactTol = isFiniteNumber(rec.exactTolerance) ? rec.exactTolerance : 4.5;
+
+      for (let s = 0; s < segments.length; s += 1) {
+        const seg = segments[s];
+        if (!seg || seg.intensity < reqIntensity) {
+          continue;
+        }
+
+        const dist = distancePointToSegment(center, seg.start, seg.end);
+        if (dist <= rec.radius) {
+          rec.active = true;
+          if (dist < rec.closestDistance) {
+            rec.closestDistance = dist;
+          }
+
+          let angleOk = true;
+          if (isFiniteNumber(rec.requiredAngle)) {
+            const incomingAngle = directionToAngle(seg.direction);
+            const angleTol = isFiniteNumber(rec.directionTolerance) ? rec.directionTolerance : 8;
+            angleOk = angularDifference(incomingAngle, rec.requiredAngle) <= angleTol;
+          }
+
+          if (dist <= exactTol && angleOk) {
+            rec.exactMatch = true;
+          }
+        }
+      }
+
+      if (rec.active) {
+        activatedCount += 1;
+      }
+      if (rec.exactMatch) {
+        exactCount += 1;
+      }
+    }
+
+    return {
+      activatedCount: activatedCount,
+      totalCount: receivers.length,
+      exactCount: exactCount,
+      allReceiversActivated: activatedCount === receivers.length
+    };
   }
 
   /* ========================================================================
@@ -417,6 +607,7 @@
     const b = bounds || DEFAULT_BOUNDS;
     const opts = options || {};
     const reflectors = Array.isArray(opts.reflectors) ? opts.reflectors : [];
+    const receivers = Array.isArray(opts.receivers) ? opts.receivers : [];
     const maxBounces =
       typeof opts.maxBounces === "number" && opts.maxBounces >= 1
         ? Math.floor(opts.maxBounces)
@@ -440,7 +631,7 @@
         break;
       }
 
-      const hit = findNearestIntersection(currentOrigin, currentDir, b, reflectors);
+      const hit = findNearestIntersection(currentOrigin, currentDir, b, reflectors, receivers);
       if (!hit || !isFiniteVector(hit.point)) {
         break;
       }
@@ -653,6 +844,67 @@
     const cappedSegs = propagateBeam(loopSrc, bounds, { reflectors: facingMirrors, maxBounces: 5 });
     record("Infinite-loop protection caps segments at maxBounces=5", cappedSegs.length === 5);
 
+    // Phase 10 receiver intersection & exact-match validation
+    const rxDirect = {
+      id: "rx-direct",
+      x: 760,
+      y: 400,
+      radius: 22,
+      requiredIntensity: 0.4,
+      exactTolerance: 4,
+      absorbsBeam: true
+    };
+    const rxNear = {
+      id: "rx-near",
+      x: 760,
+      y: 414,
+      radius: 22,
+      requiredIntensity: 0.4,
+      exactTolerance: 4,
+      absorbsBeam: true
+    };
+    const rxMiss = {
+      id: "rx-miss",
+      x: 760,
+      y: 460,
+      radius: 22,
+      requiredIntensity: 0.4,
+      exactTolerance: 4,
+      absorbsBeam: true
+    };
+    const rxLowInt = {
+      id: "rx-low",
+      x: 760,
+      y: 400,
+      radius: 22,
+      requiredIntensity: 0.99,
+      exactTolerance: 4,
+      absorbsBeam: true
+    };
+
+    const solvedSegs = propagateBeam(srcMulti, bounds, {
+      reflectors: twoMirrors,
+      receivers: [rxDirect],
+      maxBounces: 8
+    });
+    const evalDirect = evaluateReceivers([rxDirect], solvedSegs);
+    record(
+      "Direct hit activates receiver with exactMatch",
+      evalDirect.allReceiversActivated && rxDirect.active && rxDirect.exactMatch
+    );
+
+    const evalNear = evaluateReceivers([rxNear], multiSegs);
+    record(
+      "Off-center hit activates receiver without exactMatch",
+      evalNear.activatedCount === 1 && rxNear.active && !rxNear.exactMatch
+    );
+
+    const evalMiss = evaluateReceivers([rxMiss], multiSegs);
+    record("Miss leaves receiver inactive", evalMiss.activatedCount === 0 && !rxMiss.active);
+
+    const evalLow = evaluateReceivers([rxLowInt], multiSegs);
+    record("Insufficient intensity does not activate receiver", evalLow.activatedCount === 0 && !rxLowInt.active);
+
     const passedCount = tests.filter(function (t) {
       return t.passed;
     }).length;
@@ -687,7 +939,11 @@
     getReflectorGeometry: getReflectorGeometry,
     reflectVector: reflectVector,
     intersectRayWithSegment: intersectRayWithSegment,
+    intersectRayWithCircle: intersectRayWithCircle,
+    distancePointToSegment: distancePointToSegment,
+    angularDifference: angularDifference,
     findNearestIntersection: findNearestIntersection,
+    evaluateReceivers: evaluateReceivers,
     propagateBeam: propagateBeam,
     runValidationSuite: runValidationSuite
   };
