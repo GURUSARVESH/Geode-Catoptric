@@ -1,8 +1,8 @@
 /*
  * renderer.js
  * Modular HTML5 2D Canvas rendering engine for G1263 – Geode Catoptric.
- * Phase 6: Layered crystalline geode cavern, offscreen background caching,
- * delta-time particle/ambient animations, pause support, and reduced-motion compliance.
+ * Phase 6-7: Layered crystalline geode cavern, offscreen caching,
+ * SunlightSource emitter, multi-layer beam rendering, and boundary impact glow.
  */
 
 (function (global) {
@@ -26,10 +26,12 @@
   let reducedMotion = false;
   let motionQuery = null;
 
-  // Cached ambient light gradients (allocated once, reused every frame)
+  // Cached ambient & gameplay light gradients (allocated once, reused every frame)
   let sunCreviceGradient = null;
   let sunShaftGradient = null;
   let cavernCoreGlow = null;
+  let emitterAuraGradient = null;
+  let impactGlowGradient = null;
 
   /**
    * Traces a closed polygon path from an array of {x, y} points.
@@ -226,6 +228,21 @@
       cavernCoreGlow.addColorStop(0.65, "rgba(124, 58, 237, 0.04)");
       cavernCoreGlow.addColorStop(1, "rgba(8, 11, 24, 0)");
     }
+
+    if (!emitterAuraGradient) {
+      emitterAuraGradient = ctx.createRadialGradient(0, 0, 2, 0, 0, 38);
+      emitterAuraGradient.addColorStop(0, "rgba(255, 253, 245, 0.92)");
+      emitterAuraGradient.addColorStop(0.28, "rgba(251, 191, 36, 0.65)");
+      emitterAuraGradient.addColorStop(0.62, "rgba(251, 191, 36, 0.16)");
+      emitterAuraGradient.addColorStop(1, "rgba(251, 191, 36, 0)");
+    }
+
+    if (!impactGlowGradient) {
+      impactGlowGradient = ctx.createRadialGradient(0, 0, 1, 0, 0, 20);
+      impactGlowGradient.addColorStop(0, "rgba(255, 253, 245, 0.95)");
+      impactGlowGradient.addColorStop(0.32, "rgba(251, 191, 36, 0.6)");
+      impactGlowGradient.addColorStop(1, "rgba(251, 191, 36, 0)");
+    }
   }
 
   function renderAmbientLighting(ctx, width, height, time, isReducedMotion) {
@@ -312,15 +329,229 @@
   }
 
   /* ========================================================================
-     Layer 7: Future Gameplay Object Layer Hook (Phases 7-10 & 14)
+     Layer 7: Gameplay Object Layer (Sunlight Source, Beams, Impact Glow)
      ======================================================================== */
+  function isGameplayRenderableScreen(screen) {
+    const SCREENS = NS.SCREENS;
+    if (!SCREENS) {
+      return false;
+    }
+    return (
+      screen === SCREENS.PLAYING ||
+      screen === SCREENS.PAUSED ||
+      screen === SCREENS.VICTORY ||
+      screen === SCREENS.DEFEAT
+    );
+  }
+
+  function renderBeamImpact(ctx, point, pulse) {
+    if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) {
+      return;
+    }
+
+    ctx.save();
+    ctx.translate(point.x, point.y);
+
+    if (impactGlowGradient) {
+      ctx.globalAlpha = 0.88 * pulse;
+      ctx.fillStyle = impactGlowGradient;
+      ctx.beginPath();
+      ctx.arc(0, 0, 20, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Crisp warm-white contact core
+    ctx.globalAlpha = 0.95;
+    ctx.fillStyle = "#FFFDF5";
+    ctx.beginPath();
+    ctx.arc(0, 0, 3, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  function renderLightBeams(ctx, segments, time, freezeMotion) {
+    if (!segments || segments.length === 0) {
+      return;
+    }
+
+    const pulse = freezeMotion ? 1 : 0.93 + 0.07 * Math.sin(time * 2.4);
+
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    for (let i = 0; i < segments.length; i += 1) {
+      const seg = segments[i];
+      if (!seg || !seg.start || !seg.end) {
+        continue;
+      }
+
+      const intensity = typeof seg.intensity === "number" ? seg.intensity : 1;
+      const alphaScale = intensity * pulse;
+
+      // Layer 1: Wide outer golden atmospheric bloom
+      ctx.strokeStyle = "#FBBF24";
+      ctx.globalAlpha = 0.14 * alphaScale;
+      ctx.lineWidth = 18;
+      ctx.beginPath();
+      ctx.moveTo(seg.start.x, seg.start.y);
+      ctx.lineTo(seg.end.x, seg.end.y);
+      ctx.stroke();
+
+      // Layer 2: Mid golden glow
+      ctx.globalAlpha = 0.34 * alphaScale;
+      ctx.lineWidth = 9;
+      ctx.beginPath();
+      ctx.moveTo(seg.start.x, seg.start.y);
+      ctx.lineTo(seg.end.x, seg.end.y);
+      ctx.stroke();
+
+      // Layer 3: Inner warm sunlight sheath
+      ctx.strokeStyle = "#FDE68A";
+      ctx.globalAlpha = 0.72 * alphaScale;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(seg.start.x, seg.start.y);
+      ctx.lineTo(seg.end.x, seg.end.y);
+      ctx.stroke();
+
+      // Layer 4: High-luminance warm-white core
+      ctx.strokeStyle = "#FFFDF5";
+      ctx.globalAlpha = 0.96 * intensity;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(seg.start.x, seg.start.y);
+      ctx.lineTo(seg.end.x, seg.end.y);
+      ctx.stroke();
+
+      renderBeamImpact(ctx, seg.end, pulse);
+    }
+
+    ctx.restore();
+  }
+
+  function renderSunlightSource(ctx, source, time, freezeMotion) {
+    if (!source || !source.enabled) {
+      return;
+    }
+
+    ensureAmbientGradients(ctx, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+
+    const pulse = freezeMotion ? 1 : 0.92 + 0.08 * Math.sin(time * 2.0);
+    const angleRad = Math.atan2(source.direction.y, source.direction.x);
+    const r = source.radius || 13;
+
+    ctx.save();
+    ctx.translate(source.x, source.y);
+
+    // Outer radiant solar aura
+    if (emitterAuraGradient) {
+      ctx.globalAlpha = 0.9 * pulse;
+      ctx.fillStyle = emitterAuraGradient;
+      ctx.beginPath();
+      ctx.arc(0, 0, 38, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Rotate emitter housing to aim cleanly along source direction
+    ctx.rotate(angleRad);
+
+    // Crystalline dark-indigo emitter cradle
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = "#161B36";
+    ctx.strokeStyle = "#22D3EE";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(-r, -r * 0.72);
+    ctx.lineTo(r * 0.5, -r * 0.92);
+    ctx.lineTo(r * 1.15, -r * 0.48);
+    ctx.lineTo(r * 1.15, r * 0.48);
+    ctx.lineTo(r * 0.5, r * 0.92);
+    ctx.lineTo(-r, r * 0.72);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Inner gold collimator rim
+    ctx.strokeStyle = "#FBBF24";
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.62, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Focused emitter aperture tip
+    ctx.fillStyle = "#FBBF24";
+    ctx.beginPath();
+    ctx.arc(r * 0.85, 0, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Bright solar core
+    ctx.fillStyle = source.coreColor || "#FFFDF5";
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.42, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  function renderDebugOverlay(ctx, state) {
+    if (!state || !state.debugMode) {
+      return;
+    }
+
+    const source = state.sunlightSource;
+    const segments = state.beamSegments || [];
+
+    ctx.save();
+    ctx.font = "11px monospace";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "bottom";
+
+    if (source) {
+      const tipX = source.x + source.direction.x * 42;
+      const tipY = source.y + source.direction.y * 42;
+      ctx.strokeStyle = "#22D3EE";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(source.x, source.y);
+      ctx.lineTo(tipX, tipY);
+      ctx.stroke();
+
+      ctx.fillStyle = "#22D3EE";
+      ctx.fillText(
+        "SRC(" + Math.round(source.x) + "," + Math.round(source.y) + ") " +
+          source.angleDeg.toFixed(1) + "°",
+        source.x + 18,
+        source.y - 12
+      );
+    }
+
+    for (let i = 0; i < segments.length; i += 1) {
+      const seg = segments[i];
+      const label =
+        "HIT[" + seg.hitType + "] (" + seg.end.x.toFixed(1) + ", " + seg.end.y.toFixed(1) + ")";
+      const tx = Math.min(seg.end.x - 165, LOGICAL_WIDTH - 190);
+      const ty = Math.max(seg.end.y - 10, 24);
+      ctx.fillStyle = "#FDE68A";
+      ctx.fillText(label, Math.max(12, tx), ty);
+    }
+
+    ctx.restore();
+  }
+
   function renderGameplayLayer(ctx, state, time) {
-    // Intentionally empty in Phase 6.
-    // Phases 7-10 and 14 will render Sunlight Source, Beams, Reflectors,
-    // Solar Receivers, and Resonant Crystal Shards on this layer.
-    void ctx;
-    void state;
-    void time;
+    if (!state || !isGameplayRenderableScreen(state.screen)) {
+      return;
+    }
+
+    const SCREENS = NS.SCREENS;
+    const isPaused = SCREENS && state.screen === SCREENS.PAUSED;
+    const freezeMotion = Boolean(isPaused || reducedMotion);
+
+    renderLightBeams(ctx, state.beamSegments, time, freezeMotion);
+    renderSunlightSource(ctx, state.sunlightSource, time, freezeMotion);
+    renderDebugOverlay(ctx, state);
   }
 
   /* ========================================================================
