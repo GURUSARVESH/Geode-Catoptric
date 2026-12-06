@@ -653,6 +653,22 @@ button:disabled {
   color: var(--color-gold);
 }
 
+.level-card__desc {
+  font-size: 0.74rem;
+  color: var(--color-muted);
+  line-height: 1.32;
+}
+
+.level-card--completed {
+  border-color: rgba(251, 191, 36, 0.6);
+}
+
+.level-card--completed .level-card__badge {
+  border-color: rgba(251, 191, 36, 0.55);
+  background: var(--color-gold-soft);
+  color: #FDE68A;
+}
+
 .level-card--locked {
   border-color: rgba(148, 163, 184, 0.25);
   background: linear-gradient(155deg, rgba(16, 21, 44, 0.78) 0%, rgba(10, 13, 28, 0.88) 100%);

@@ -34,6 +34,7 @@
       btnTiltCcw: document.getElementById("btn-tilt-ccw"),
       btnTiltCw: document.getElementById("btn-tilt-cw"),
       btnCycleReflector: document.getElementById("btn-cycle-reflector"),
+      levelGuidance: document.getElementById("level-guidance"),
       refundToast: document.getElementById("refund-toast"),
 
       screensContainer: document.getElementById("screens-container"),
@@ -190,7 +191,10 @@
     levels.forEach(function (lvl) {
       const card = document.createElement("button");
       card.type = "button";
-      card.className = "level-card " + (lvl.unlocked ? "level-card--unlocked" : "level-card--locked");
+      const stateClass = lvl.completed
+        ? "level-card--unlocked level-card--completed"
+        : (lvl.unlocked ? "level-card--unlocked" : "level-card--locked");
+      card.className = "level-card " + stateClass;
       card.setAttribute("role", "listitem");
       card.dataset.levelId = String(lvl.id);
 
@@ -203,7 +207,7 @@
 
       const badgeSpan = document.createElement("span");
       badgeSpan.className = "level-card__badge";
-      badgeSpan.textContent = lvl.unlocked ? "Unlocked" : "Locked";
+      badgeSpan.textContent = lvl.completed ? "Completed" : (lvl.unlocked ? "Unlocked" : "Locked");
 
       topRow.appendChild(numSpan);
       topRow.appendChild(badgeSpan);
@@ -219,6 +223,13 @@
       card.appendChild(topRow);
       card.appendChild(titleSpan);
       card.appendChild(metaSpan);
+
+      if (lvl.description) {
+        const descSpan = document.createElement("span");
+        descSpan.className = "level-card__desc";
+        descSpan.textContent = lvl.description;
+        card.appendChild(descSpan);
+      }
 
       if (lvl.unlocked) {
         card.addEventListener("click", function () {
@@ -368,6 +379,12 @@
       elements.hudStatus.textContent = String(gameState.statusMessage);
     }
 
+    if (elements.levelGuidance) {
+      elements.levelGuidance.textContent =
+        gameState.guidanceText ||
+        "Click/Tap reflector to select • Arrow Keys / A & D or buttons to tilt • C to cycle • R to restart";
+    }
+
     // Brief exact-match refund notification banner
     if (elements.refundToast) {
       const hasNotice = Boolean(gameState.refundNotice) && !isMenuContext;
@@ -407,7 +424,7 @@
         elements.btnVictoryNext.disabled = !nextUnlocked;
         elements.btnVictoryNext.textContent = nextUnlocked
           ? "Next Level"
-          : "Next Level (Phases 12–13)";
+          : "Next Level (Phase 13)";
       }
     }
 
