@@ -1,8 +1,8 @@
 /*
  * objects.js
  * Reusable object structures and deterministic geometry generators.
- * Phase 6: DecorativeCrystal, LuminousParticle, CavernEnvironment, and seeded PRNG.
- * Gameplay objects (LightSource, Reflector, SolarReceiver, CrystalShard) will be added in Phases 7-10 & 14.
+ * Phase 6-7: DecorativeCrystal, LuminousParticle, CavernEnvironment, and SunlightSource.
+ * Reflectors, SolarReceivers, and CrystalShards will be added in Phases 8-10 & 14.
  */
 
 (function (global) {
@@ -339,10 +339,82 @@
     };
   }
 
+  /**
+   * Creates a configurable SunlightSource emitter object.
+   * Default placement aligns with the upper-left cavern opening.
+   * @param {object} [config]
+   * @returns {object}
+   */
+  function createSunlightSource(config) {
+    const cfg = config || {};
+    const id = typeof cfg.id === "string" && cfg.id ? cfg.id : "sun-1";
+    const x = typeof cfg.x === "number" && Number.isFinite(cfg.x) ? cfg.x : 92;
+    const y = typeof cfg.y === "number" && Number.isFinite(cfg.y) ? cfg.y : 72;
+
+    let dirX = 1;
+    let dirY = 0;
+
+    if (cfg.direction && typeof cfg.direction.x === "number" && typeof cfg.direction.y === "number") {
+      const mag = Math.hypot(cfg.direction.x, cfg.direction.y);
+      if (Number.isFinite(mag) && mag > 1e-8) {
+        dirX = cfg.direction.x / mag;
+        dirY = cfg.direction.y / mag;
+      }
+    } else {
+      const angleDeg = typeof cfg.angleDeg === "number" && Number.isFinite(cfg.angleDeg) ? cfg.angleDeg : 36;
+      const rad = (angleDeg * Math.PI) / 180;
+      dirX = Math.cos(rad);
+      dirY = Math.sin(rad);
+    }
+
+    const angleDeg = ((Math.atan2(dirY, dirX) * 180) / Math.PI + 360) % 360;
+
+    return {
+      id: id,
+      x: x,
+      y: y,
+      direction: { x: dirX, y: dirY },
+      angleDeg: angleDeg,
+      color: cfg.color || "#FBBF24",
+      coreColor: cfg.coreColor || "#FFFDF5",
+      intensity: typeof cfg.intensity === "number" && Number.isFinite(cfg.intensity) ? cfg.intensity : 1.0,
+      radius: typeof cfg.radius === "number" && Number.isFinite(cfg.radius) ? cfg.radius : 13,
+      enabled: cfg.enabled !== false,
+      initialState: {
+        x: x,
+        y: y,
+        direction: { x: dirX, y: dirY },
+        angleDeg: angleDeg,
+        enabled: cfg.enabled !== false
+      }
+    };
+  }
+
+  /**
+   * Creates a reusable optical beam segment descriptor.
+   * @param {object} config
+   * @returns {object}
+   */
+  function createBeamSegment(config) {
+    return {
+      start: { x: config.start.x, y: config.start.y },
+      end: { x: config.end.x, y: config.end.y },
+      direction: { x: config.direction.x, y: config.direction.y },
+      length: typeof config.length === "number" ? config.length : 0,
+      intensity: typeof config.intensity === "number" ? config.intensity : 1,
+      bounceIndex: typeof config.bounceIndex === "number" ? config.bounceIndex : 0,
+      hitType: config.hitType || "bounds",
+      hitId: config.hitId || null,
+      hitNormal: config.hitNormal || { x: 0, y: 0 }
+    };
+  }
+
   NS.Objects = {
     createSeededRng: createSeededRng,
     createDecorativeCrystal: createDecorativeCrystal,
     createLuminousParticle: createLuminousParticle,
-    createGeodeEnvironment: createGeodeEnvironment
+    createGeodeEnvironment: createGeodeEnvironment,
+    createSunlightSource: createSunlightSource,
+    createBeamSegment: createBeamSegment
   };
 })(window);
