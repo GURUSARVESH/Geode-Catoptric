@@ -129,13 +129,26 @@
           </div>
         </section>
 
-        <!-- Defeat Screen overlay (prepared for Phase 11) -->
+        <!-- Defeat Screen overlay (Phase 11) -->
         <section id="screen-defeat" class="screen-panel screen-panel--defeat is-hidden" aria-labelledby="title-defeat" aria-hidden="true">
           <h2 id="title-defeat">Out of Moves</h2>
           <p id="defeat-summary" class="screen-subtitle">Move budget exhausted before all solar receivers were energized.</p>
           <div class="screen-actions">
             <button type="button" id="btn-defeat-retry" class="btn-danger">Restart Level</button>
             <button type="button" id="btn-defeat-menu">Main Menu</button>
+          </div>
+        </section>
+
+        <!-- Campaign Completion overlay (Phase 13) -->
+        <section id="screen-campaign-complete" class="screen-panel screen-panel--victory is-hidden" aria-labelledby="title-campaign-complete" aria-hidden="true">
+          <p class="menu-eyebrow">All Geode Chambers Harmonized</p>
+          <h2 id="title-campaign-complete">Geode Mastered!</h2>
+          <p id="campaign-summary" class="screen-subtitle">You completed all 5 crystalline optical puzzles in G1263 – Geode Catoptric.</p>
+          <ul id="campaign-stats" class="result-stats" aria-label="Campaign Completion Summary"></ul>
+          <div class="screen-actions">
+            <button type="button" id="btn-campaign-replay" class="btn-gold">Replay Level 5</button>
+            <button type="button" id="btn-campaign-levels">Level Select</button>
+            <button type="button" id="btn-campaign-menu">Main Menu</button>
           </div>
         </section>
       </section>

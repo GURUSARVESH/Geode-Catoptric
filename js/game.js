@@ -16,7 +16,8 @@
     PLAYING: "PLAYING",
     PAUSED: "PAUSED",
     VICTORY: "VICTORY",
-    DEFEAT: "DEFEAT"
+    DEFEAT: "DEFEAT",
+    CAMPAIGN_COMPLETE: "CAMPAIGN_COMPLETE"
   });
 
   const SOUND_STORAGE_KEY = "geodeCatoptric.soundEnabled";
@@ -365,10 +366,14 @@
     }
 
     if (config && Array.isArray(config.reflectors) && NS.Objects && typeof NS.Objects.createReflector === "function") {
-      state.reflectors = config.reflectors.map(function (refCfg, idx) {
-        return NS.Objects.createReflector(Object.assign({}, refCfg, { selected: idx === 0 }));
+      const firstUnlockedIdx = config.reflectors.findIndex(function (r) {
+        return !r.locked;
       });
-      state.selectedReflectorId = state.reflectors.length > 0 ? state.reflectors[0].id : null;
+      const defaultIdx = firstUnlockedIdx >= 0 ? firstUnlockedIdx : 0;
+      state.reflectors = config.reflectors.map(function (refCfg, idx) {
+        return NS.Objects.createReflector(Object.assign({}, refCfg, { selected: idx === defaultIdx }));
+      });
+      state.selectedReflectorId = state.reflectors.length > 0 ? state.reflectors[defaultIdx].id : null;
     } else {
       state.reflectors = [];
       state.selectedReflectorId = null;
@@ -415,23 +420,28 @@
   }
 
   /**
-   * Cycles selection across unlocked/available reflectors without consuming a move.
+   * Cycles selection across interactive (unlocked) reflectors without consuming a move.
    */
   function cycleReflector() {
     if (state.screen !== SCREENS.PLAYING || state.reflectors.length === 0) {
       return;
     }
 
+    const selectable = state.reflectors.filter(function (ref) {
+      return !ref.locked;
+    });
+    const pool = selectable.length > 0 ? selectable : state.reflectors;
+
     let currentIdx = -1;
-    for (let i = 0; i < state.reflectors.length; i += 1) {
-      if (state.reflectors[i].id === state.selectedReflectorId) {
+    for (let i = 0; i < pool.length; i += 1) {
+      if (pool[i].id === state.selectedReflectorId) {
         currentIdx = i;
         break;
       }
     }
 
-    const nextIdx = (currentIdx + 1) % state.reflectors.length;
-    selectReflector(state.reflectors[nextIdx].id);
+    const nextIdx = (currentIdx + 1) % pool.length;
+    selectReflector(pool[nextIdx].id);
   }
 
   /**
@@ -487,8 +497,17 @@
     // 8. Evaluate victory before defeat so the final move can still win
     if (state.allReceiversActivated) {
       recordLevelCompletion(state.currentLevel);
-      state.statusMessage = "Chamber Energized!";
-      state.screen = SCREENS.VICTORY;
+      const totalLevels =
+        NS.Levels && typeof NS.Levels.getTotalCount === "function"
+          ? NS.Levels.getTotalCount()
+          : getCatalog().length;
+      if (state.currentLevel >= totalLevels) {
+        state.statusMessage = "Campaign Complete!";
+        state.screen = SCREENS.CAMPAIGN_COMPLETE;
+      } else {
+        state.statusMessage = "Chamber Energized!";
+        state.screen = SCREENS.VICTORY;
+      }
       syncView(true);
       return true;
     }

@@ -44,7 +44,8 @@
         [SCREENS.HOW_TO_PLAY]: document.getElementById("screen-how-to-play"),
         [SCREENS.PAUSED]: document.getElementById("screen-pause"),
         [SCREENS.VICTORY]: document.getElementById("screen-victory"),
-        [SCREENS.DEFEAT]: document.getElementById("screen-defeat")
+        [SCREENS.DEFEAT]: document.getElementById("screen-defeat"),
+        [SCREENS.CAMPAIGN_COMPLETE]: document.getElementById("screen-campaign-complete")
       },
 
       // Main Menu controls
@@ -75,7 +76,14 @@
       // Defeat overlay controls (Phase 11)
       defeatSummary: document.getElementById("defeat-summary"),
       btnDefeatRetry: document.getElementById("btn-defeat-retry"),
-      btnDefeatMenu: document.getElementById("btn-defeat-menu")
+      btnDefeatMenu: document.getElementById("btn-defeat-menu"),
+
+      // Campaign Completion overlay controls (Phase 13)
+      campaignSummary: document.getElementById("campaign-summary"),
+      campaignStats: document.getElementById("campaign-stats"),
+      btnCampaignReplay: document.getElementById("btn-campaign-replay"),
+      btnCampaignLevels: document.getElementById("btn-campaign-levels"),
+      btnCampaignMenu: document.getElementById("btn-campaign-menu")
     };
   }
 
@@ -153,6 +161,17 @@
     }
     if (elements.btnDefeatMenu) {
       elements.btnDefeatMenu.addEventListener("click", Game.goToMainMenu);
+    }
+
+    // Campaign Completion screen buttons
+    if (elements.btnCampaignReplay) {
+      elements.btnCampaignReplay.addEventListener("click", Game.restartLevel);
+    }
+    if (elements.btnCampaignLevels) {
+      elements.btnCampaignLevels.addEventListener("click", Game.openLevelSelect);
+    }
+    if (elements.btnCampaignMenu) {
+      elements.btnCampaignMenu.addEventListener("click", Game.goToMainMenu);
     }
 
     // Global Escape shortcut for Pause / Resume and sub-menu Back
@@ -280,6 +299,8 @@
       target = elements.btnVictoryNext;
     } else if (screen === SCREENS.DEFEAT) {
       target = elements.btnDefeatRetry;
+    } else if (screen === SCREENS.CAMPAIGN_COMPLETE) {
+      target = elements.btnCampaignReplay;
     } else if (screen === SCREENS.PLAYING) {
       target = elements.btnPause;
     }
@@ -435,6 +456,39 @@
         " moves used, " +
         gameState.receiversStatus +
         " receivers active). Restart to try again.";
+    }
+
+    if (gameState.screen === SCREENS.CAMPAIGN_COMPLETE) {
+      const completedCount = gameState.completedLevels
+        ? Object.keys(gameState.completedLevels).filter(function (k) {
+            return gameState.completedLevels[k] === true;
+          }).length
+        : 5;
+      if (elements.campaignSummary) {
+        elements.campaignSummary.textContent =
+          "Congratulations! You harmonized all " +
+          gameState.levels.length +
+          " crystalline optical chambers in G1263 – Geode Catoptric.";
+      }
+      if (elements.campaignStats) {
+        elements.campaignStats.innerHTML = "";
+        const cMetrics = [
+          { label: "Levels Completed", value: completedCount + " / " + gameState.levels.length },
+          { label: "Level 5 Moves Used", value: String(gameState.movesUsed) },
+          { label: "Level 5 Moves Left", value: String(gameState.movesRemaining) },
+          { label: "Level 5 Refunds", value: String(gameState.refundsEarned) }
+        ];
+        cMetrics.forEach(function (item) {
+          const li = document.createElement("li");
+          const span = document.createElement("span");
+          span.textContent = item.label;
+          const strong = document.createElement("strong");
+          strong.textContent = item.value;
+          li.appendChild(span);
+          li.appendChild(strong);
+          elements.campaignStats.appendChild(li);
+        });
+      }
     }
 
     // Show only the single relevant overlay panel
