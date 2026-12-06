@@ -29,6 +29,12 @@
       btnPause: document.getElementById("btn-pause"),
       btnMainMenu: document.getElementById("btn-main-menu"),
 
+      reflectorControlsBar: document.getElementById("reflector-controls-bar"),
+      hudSelectedReflector: document.getElementById("hud-selected-reflector"),
+      btnTiltCcw: document.getElementById("btn-tilt-ccw"),
+      btnTiltCw: document.getElementById("btn-tilt-cw"),
+      btnCycleReflector: document.getElementById("btn-cycle-reflector"),
+
       screensContainer: document.getElementById("screens-container"),
       panels: {
         [SCREENS.MAIN_MENU]: document.getElementById("screen-main-menu"),
@@ -284,10 +290,61 @@
       gameState.screen === SCREENS.LEVEL_SELECT ||
       gameState.screen === SCREENS.HOW_TO_PLAY;
 
-    // Show HUD during active/paused/end-of-level gameplay screens; hide in menus
+    // Show HUD and Reflector Controls Bar during gameplay screens; hide in menus
     if (elements.hud) {
       elements.hud.classList.toggle("is-hidden", isMenuContext);
       elements.hud.setAttribute("aria-hidden", String(isMenuContext));
+    }
+
+    if (elements.reflectorControlsBar) {
+      elements.reflectorControlsBar.classList.toggle("is-hidden", isMenuContext);
+      elements.reflectorControlsBar.setAttribute("aria-hidden", String(isMenuContext));
+    }
+
+    if (elements.hudSelectedReflector) {
+      const selectedRef =
+        gameState.reflectors &&
+        gameState.reflectors.find(function (ref) {
+          return ref.id === gameState.selectedReflectorId;
+        });
+
+      const isPlaying = gameState.screen === SCREENS.PLAYING;
+      if (selectedRef) {
+        elements.hudSelectedReflector.textContent =
+          selectedRef.label + " (" + Math.round(selectedRef.angle) + "°)" +
+          (selectedRef.locked ? " [Locked]" : "");
+      } else {
+        elements.hudSelectedReflector.textContent = "None";
+      }
+
+      if (elements.btnTiltCcw) {
+        const canCcw =
+          isPlaying &&
+          Boolean(selectedRef) &&
+          !selectedRef.locked &&
+          selectedRef.angle - selectedRef.tiltIncrement >= selectedRef.minAngle;
+        elements.btnTiltCcw.disabled = !canCcw;
+        elements.btnTiltCcw.textContent = selectedRef
+          ? "⟲ -" + selectedRef.tiltIncrement + "°"
+          : "⟲ -5°";
+      }
+
+      if (elements.btnTiltCw) {
+        const canCw =
+          isPlaying &&
+          Boolean(selectedRef) &&
+          !selectedRef.locked &&
+          selectedRef.angle + selectedRef.tiltIncrement <= selectedRef.maxAngle;
+        elements.btnTiltCw.disabled = !canCw;
+        elements.btnTiltCw.textContent = selectedRef
+          ? "+" + selectedRef.tiltIncrement + "° ⟳"
+          : "+5° ⟳";
+      }
+
+      if (elements.btnCycleReflector) {
+        elements.btnCycleReflector.disabled =
+          !isPlaying || !gameState.reflectors || gameState.reflectors.length === 0;
+      }
     }
 
     if (elements.hudLevel) {

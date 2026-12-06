@@ -47,7 +47,7 @@
     <div id="stage-viewport" class="stage-viewport">
       <!-- Primary HTML5 Canvas viewport (960x540 logical 16:9 resolution) -->
       <section id="canvas-wrapper" class="canvas-wrapper" aria-label="Game Canvas Viewport">
-        <canvas id="game-canvas" width="960" height="540">
+        <canvas id="game-canvas" width="960" height="540" tabindex="0" aria-label="Geode Catoptric Puzzle Arena">
           Your browser does not support the HTML5 Canvas element.
         </canvas>
       </section>
@@ -136,6 +136,20 @@
         </section>
       </section>
     </div>
+
+    <!-- Reflector Tilt Controls Bar (shown during gameplay for mouse, keyboard & touch) -->
+    <section id="reflector-controls-bar" class="tilt-controls is-hidden" aria-label="Reflector Tilt Controls">
+      <div class="tilt-controls__info">
+        <span class="hud-label">Selected:</span>
+        <span id="hud-selected-reflector" class="hud-value">None</span>
+      </div>
+      <div class="tilt-controls__buttons">
+        <button type="button" id="btn-tilt-ccw" title="Tilt Anticlockwise (Left Arrow / A)" disabled>⟲ -5°</button>
+        <button type="button" id="btn-cycle-reflector" title="Select Next Reflector (C)">Next Reflector</button>
+        <button type="button" id="btn-tilt-cw" title="Tilt Clockwise (Right Arrow / D)" disabled>+5° ⟳</button>
+      </div>
+      <p class="tilt-controls__hint">Click/Tap reflector to select • Arrow Keys / A &amp; D or buttons to tilt • C to cycle • R to restart</p>
+    </section>
   </main>
 
   <footer class="game-footer">

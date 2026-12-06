@@ -38,6 +38,8 @@
     receiversStatus: "0 / 0",
     statusMessage: "Main Menu",
     sunlightSource: null,
+    reflectors: [],
+    selectedReflectorId: null,
     beamSegments: [],
     beamDirty: false,
     debugMode: false
@@ -47,6 +49,7 @@
   const renderSnapshot = {
     screen: SCREENS.MAIN_MENU,
     sunlightSource: null,
+    reflectors: [],
     beamSegments: [],
     debugMode: false
   };
@@ -153,13 +156,14 @@
   }
 
   /**
-   * Initializes the configurable SunlightSource for the active chamber.
+   * Initializes the configurable SunlightSource and Reflectors for the active chamber.
    * @param {number} levelId
    */
   function initLevelOptics(levelId) {
     void levelId;
     if (NS.Objects && typeof NS.Objects.createSunlightSource === "function") {
       state.sunlightSource = NS.Objects.createSunlightSource({
+        id: "sun-1",
         x: 92,
         y: 72,
         angleDeg: 36,
@@ -170,8 +174,117 @@
       state.sunlightSource = null;
     }
 
+    if (NS.Objects && typeof NS.Objects.createReflector === "function") {
+      state.reflectors = [
+        NS.Objects.createReflector({
+          id: "ref-1",
+          label: "R1",
+          x: 420,
+          y: 120,
+          width: 88,
+          initialAngle: 25,
+          minAngle: -45,
+          maxAngle: 135,
+          tiltIncrement: 5,
+          selected: true,
+          locked: false
+        }),
+        NS.Objects.createReflector({
+          id: "ref-2",
+          label: "R2",
+          x: 420,
+          y: 400,
+          width: 88,
+          initialAngle: 210,
+          minAngle: 135,
+          maxAngle: 315,
+          tiltIncrement: 5,
+          selected: false,
+          locked: false
+        })
+      ];
+      state.selectedReflectorId = state.reflectors[0].id;
+    } else {
+      state.reflectors = [];
+      state.selectedReflectorId = null;
+    }
+
     state.beamDirty = true;
     recalculateBeam();
+  }
+
+  /**
+   * Selects a reflector by ID (or clears selection if null) without consuming a move.
+   * @param {string|null} reflectorId
+   */
+  function selectReflector(reflectorId) {
+    if (state.screen !== SCREENS.PLAYING) {
+      return;
+    }
+
+    let foundId = null;
+    for (let i = 0; i < state.reflectors.length; i += 1) {
+      const ref = state.reflectors[i];
+      const match = ref.id === reflectorId;
+      ref.selected = match;
+      if (match) {
+        foundId = ref.id;
+      }
+    }
+
+    state.selectedReflectorId = foundId;
+    syncView(false);
+  }
+
+  /**
+   * Cycles selection across unlocked/available reflectors without consuming a move.
+   */
+  function cycleReflector() {
+    if (state.screen !== SCREENS.PLAYING || state.reflectors.length === 0) {
+      return;
+    }
+
+    let currentIdx = -1;
+    for (let i = 0; i < state.reflectors.length; i += 1) {
+      if (state.reflectors[i].id === state.selectedReflectorId) {
+        currentIdx = i;
+        break;
+      }
+    }
+
+    const nextIdx = (currentIdx + 1) % state.reflectors.length;
+    selectReflector(state.reflectors[nextIdx].id);
+  }
+
+  /**
+   * Rotates the currently selected reflector by stepDir (-1 CCW, +1 CW) * tiltIncrement.
+   * Enforces lock and tilt limits safely.
+   * @param {number} stepDir
+   * @returns {boolean} True if angle actually changed.
+   */
+  function rotateSelectedReflector(stepDir) {
+    if (state.screen !== SCREENS.PLAYING || !state.selectedReflectorId) {
+      return false;
+    }
+
+    const ref = state.reflectors.find(function (item) {
+      return item.id === state.selectedReflectorId;
+    });
+    if (!ref || ref.locked) {
+      return false;
+    }
+
+    const dir = stepDir >= 0 ? 1 : -1;
+    const nextAngle = ref.angle + dir * ref.tiltIncrement;
+    if (nextAngle < ref.minAngle || nextAngle > ref.maxAngle) {
+      return false;
+    }
+
+    ref.angle = nextAngle;
+    state.beamDirty = true;
+    recalculateBeam();
+    syncView(false);
+    return true;
   }
 
   /**
@@ -192,6 +305,8 @@
   function goToMainMenu() {
     state.statusMessage = "Main Menu";
     state.sunlightSource = null;
+    state.reflectors = [];
+    state.selectedReflectorId = null;
     state.beamSegments = [];
     state.beamDirty = false;
     setScreen(SCREENS.MAIN_MENU, true);
@@ -281,6 +396,7 @@
   function getRenderState() {
     renderSnapshot.screen = state.screen;
     renderSnapshot.sunlightSource = state.sunlightSource;
+    renderSnapshot.reflectors = state.reflectors;
     renderSnapshot.beamSegments = state.beamSegments;
     renderSnapshot.debugMode = state.debugMode;
     return renderSnapshot;
@@ -295,6 +411,8 @@
       movesRemaining: state.movesRemaining,
       receiversStatus: state.receiversStatus,
       statusMessage: state.statusMessage,
+      reflectors: state.reflectors,
+      selectedReflectorId: state.selectedReflectorId,
       debugMode: state.debugMode,
       levels: LEVEL_CATALOG.map(function (lvl) {
         return {
@@ -311,6 +429,9 @@
     loadSoundPreference();
     if (NS.UI && typeof NS.UI.init === "function") {
       NS.UI.init();
+    }
+    if (NS.Controls && typeof NS.Controls.init === "function") {
+      NS.Controls.init();
     }
     // Start on Main Menu automatically
     state.screen = SCREENS.MAIN_MENU;
@@ -364,6 +485,9 @@
     restartLevel: restartLevel,
     toggleSound: toggleSound,
     handleVictoryNext: handleVictoryNext,
+    selectReflector: selectReflector,
+    cycleReflector: cycleReflector,
+    rotateSelectedReflector: rotateSelectedReflector,
     isLevelUnlocked: isLevelUnlocked,
     unlockLevel: unlockLevel
   };
