@@ -22,6 +22,8 @@
 
   const SOUND_STORAGE_KEY = "geodeCatoptric.soundEnabled";
   const PROGRESSION_STORAGE_KEY = "geodeCatoptric.progression";
+  const STABILITY_DURATION = 0.45;
+  const PENDING_RESOLUTION_TIMEOUT = 4.5;
 
   function getCatalog() {
     if (NS.Levels && typeof NS.Levels.getCatalog === "function") {
@@ -53,6 +55,11 @@
     selectedReflectorId: null,
     beamSegments: [],
     beamDirty: false,
+    stabilityTimer: 0,
+    pendingObstructionTimer: 0,
+    usedGraceWindow: false,
+    wasShardBlocked: false,
+    lastActiveReceiverCount: 0,
     debugMode: false
   };
 
@@ -66,6 +73,8 @@
     receivers: [],
     shards: [],
     beamSegments: [],
+    stabilityProgress: 0,
+    pendingObstructionTimer: 0,
     debugMode: false
   };
 
@@ -243,9 +252,10 @@
 
   /**
    * Recomputes light beam segments and evaluates solar receiver activation
-   * only when beamDirty is flagged.
+   * only when beamDirty is flagged. Emits audio cues only on discrete transitions.
+   * @param {boolean} [silent=false]
    */
-  function recalculateBeam() {
+  function recalculateBeam(silent) {
     if (!state.beamDirty) {
       return;
     }
@@ -261,6 +271,7 @@
         {
           reflectors: state.reflectors,
           receivers: state.receivers,
+          shards: state.shards,
           maxBounces: 12,
           minIntensity: 0.05
         }
@@ -269,8 +280,20 @@
       state.beamSegments = [];
     }
 
+    const shardBlocked = state.beamSegments.some(function (seg) {
+      return seg.hitType === "shard";
+    });
+    if (!silent && !state.wasShardBlocked && shardBlocked && NS.Audio) {
+      NS.Audio.playShardBlock();
+    }
+    state.wasShardBlocked = shardBlocked;
+
     if (NS.Physics && typeof NS.Physics.evaluateReceivers === "function") {
       const summary = NS.Physics.evaluateReceivers(state.receivers, state.beamSegments);
+      if (!silent && summary.activatedCount > state.lastActiveReceiverCount && NS.Audio) {
+        NS.Audio.playReceiverActivate();
+      }
+      state.lastActiveReceiverCount = summary.activatedCount;
       state.receiversStatus = summary.activatedCount + " / " + summary.totalCount;
       state.allReceiversActivated = summary.allReceiversActivated;
     }
@@ -328,7 +351,42 @@
 
       state.statusMessage = "Exact Match! +1 Move Refunded";
       triggerRefundNotice(rec.label || rec.id);
+      if (NS.Audio) {
+        NS.Audio.playRefund();
+      }
     }
+  }
+
+  function triggerVictoryOutcome() {
+    recordLevelCompletion(state.currentLevel);
+    state.stabilityTimer = 0;
+    state.pendingObstructionTimer = 0;
+    const totalLevels =
+      NS.Levels && typeof NS.Levels.getTotalCount === "function"
+        ? NS.Levels.getTotalCount()
+        : getCatalog().length;
+    if (state.currentLevel >= totalLevels) {
+      state.statusMessage = "Campaign Complete!";
+      state.screen = SCREENS.CAMPAIGN_COMPLETE;
+    } else {
+      state.statusMessage = "Chamber Energized!";
+      state.screen = SCREENS.VICTORY;
+    }
+    if (NS.Audio) {
+      NS.Audio.playVictory();
+    }
+    syncView(true);
+  }
+
+  function triggerDefeatOutcome() {
+    state.stabilityTimer = 0;
+    state.pendingObstructionTimer = 0;
+    state.statusMessage = "Out of Moves";
+    state.screen = SCREENS.DEFEAT;
+    if (NS.Audio) {
+      NS.Audio.playDefeat();
+    }
+    syncView(true);
   }
 
   /**
@@ -387,13 +445,18 @@
       state.receivers = [];
     }
 
-    state.shards = config && Array.isArray(config.shards)
-      ? config.shards.map(function (s) { return Object.assign({}, s); })
+    state.shards = config && Array.isArray(config.shards) && NS.Objects && typeof NS.Objects.createResonantShard === "function"
+      ? config.shards.map(function (s) { return NS.Objects.createResonantShard(s); })
       : [];
 
+    state.stabilityTimer = 0;
+    state.pendingObstructionTimer = 0;
+    state.usedGraceWindow = false;
+    state.wasShardBlocked = false;
+    state.lastActiveReceiverCount = 0;
     state.allReceiversActivated = false;
     state.beamDirty = true;
-    recalculateBeam();
+    recalculateBeam(true);
   }
 
   /**
@@ -415,6 +478,9 @@
       }
     }
 
+    if (state.selectedReflectorId !== foundId && foundId !== null && NS.Audio) {
+      NS.Audio.playSelect();
+    }
     state.selectedReflectorId = foundId;
     syncView(false);
   }
@@ -481,6 +547,9 @@
 
     // 2. Apply new angle
     ref.angle = nextAngle;
+    if (NS.Audio) {
+      NS.Audio.playTilt();
+    }
 
     // 3. Deduct one move
     state.movesRemaining = Math.max(0, state.movesRemaining - 1);
@@ -489,40 +558,106 @@
 
     // 4-5. Recalculate complete beam path & evaluate receiver activation
     state.beamDirty = true;
-    recalculateBeam();
+    recalculateBeam(false);
 
     // 6. Evaluate exact-match refunds (updates status/toast if earned)
     evaluateExactMatchRefunds();
 
-    // 8. Evaluate victory before defeat so the final move can still win
+    // 8. Evaluate victory (immediate if no moving shards; 0.45s stability lock if shards exist)
     if (state.allReceiversActivated) {
-      recordLevelCompletion(state.currentLevel);
-      const totalLevels =
-        NS.Levels && typeof NS.Levels.getTotalCount === "function"
-          ? NS.Levels.getTotalCount()
-          : getCatalog().length;
-      if (state.currentLevel >= totalLevels) {
-        state.statusMessage = "Campaign Complete!";
-        state.screen = SCREENS.CAMPAIGN_COMPLETE;
-      } else {
-        state.statusMessage = "Chamber Energized!";
-        state.screen = SCREENS.VICTORY;
+      state.pendingObstructionTimer = 0;
+      if (state.shards.length === 0) {
+        triggerVictoryOutcome();
+        return true;
       }
-      syncView(true);
+      state.stabilityTimer = 0.001;
+      state.statusMessage = "Stabilizing Resonance...";
+      syncView(false);
       return true;
     }
 
-    // 9. Evaluate defeat only if victory has not occurred
+    state.stabilityTimer = 0;
+
+    // 9. Evaluate defeat only if victory has not occurred.
+    // Fair Obstruction Rule: if final move leaves a moving shard blocking the beam,
+    // allow a bounded 4.5s window for the shard to clear before declaring defeat.
     if (state.movesRemaining <= 0) {
-      state.statusMessage = "Out of Moves";
-      state.screen = SCREENS.DEFEAT;
-      syncView(true);
+      if (state.shards.length > 0 && state.wasShardBlocked && !state.usedGraceWindow) {
+        state.usedGraceWindow = true;
+        state.pendingObstructionTimer = PENDING_RESOLUTION_TIMEOUT;
+        state.statusMessage = "Shard Obstruction — Resolving...";
+        syncView(false);
+        return true;
+      }
+      triggerDefeatOutcome();
       return true;
     }
 
     // 7. Update HUD during ongoing play
     syncView(false);
     return true;
+  }
+
+  /**
+   * Advances moving resonant shards and evaluates fair stability/obstruction timing.
+   * Runs only during active PLAYING state (freezes on Pause, Menu, Victory, Defeat).
+   * @param {number} dt
+   */
+  function update(dt) {
+    if (state.screen !== SCREENS.PLAYING || state.shards.length === 0 || dt <= 0) {
+      return;
+    }
+
+    const prevReceiversStatus = state.receiversStatus;
+    const prevBlocked = state.wasShardBlocked;
+    const prevStatus = state.statusMessage;
+
+    for (let i = 0; i < state.shards.length; i += 1) {
+      if (NS.Objects && typeof NS.Objects.updateResonantShard === "function") {
+        NS.Objects.updateResonantShard(state.shards[i], dt);
+      }
+    }
+
+    state.beamDirty = true;
+    recalculateBeam(false);
+
+    if (state.allReceiversActivated) {
+      state.stabilityTimer += dt;
+      const pct = Math.min(100, Math.round((state.stabilityTimer / STABILITY_DURATION) * 100));
+      state.statusMessage = "Stabilizing Resonance (" + pct + "%)";
+      if (state.stabilityTimer >= STABILITY_DURATION) {
+        triggerVictoryOutcome();
+        return;
+      }
+    } else {
+      state.stabilityTimer = 0;
+      if (state.movesRemaining <= 0) {
+        if (state.pendingObstructionTimer > 0) {
+          state.pendingObstructionTimer -= dt;
+          if (state.pendingObstructionTimer <= 0) {
+            triggerDefeatOutcome();
+            return;
+          }
+        } else if (state.wasShardBlocked && !state.usedGraceWindow) {
+          state.usedGraceWindow = true;
+          state.pendingObstructionTimer = PENDING_RESOLUTION_TIMEOUT;
+          state.statusMessage = "Shard Obstruction — Resolving...";
+        } else {
+          triggerDefeatOutcome();
+          return;
+        }
+      } else {
+        state.statusMessage = state.wasShardBlocked ? "Beam Blocked by Shard" : "Chamber Active";
+      }
+    }
+
+    if (
+      prevReceiversStatus !== state.receiversStatus ||
+      prevBlocked !== state.wasShardBlocked ||
+      prevStatus !== state.statusMessage
+    ) {
+      syncView(false);
+    }
   }
 
   /**
@@ -551,6 +686,12 @@
     state.sunlightSource = null;
     state.reflectors = [];
     state.receivers = [];
+    state.shards = [];
+    state.stabilityTimer = 0;
+    state.pendingObstructionTimer = 0;
+    state.usedGraceWindow = false;
+    state.wasShardBlocked = false;
+    state.lastActiveReceiverCount = 0;
     state.allReceiversActivated = false;
     state.selectedReflectorId = null;
     state.beamSegments = [];
@@ -617,6 +758,9 @@
 
   function toggleSound() {
     state.soundEnabled = !state.soundEnabled;
+    if (NS.Audio && typeof NS.Audio.setEnabled === "function") {
+      NS.Audio.setEnabled(state.soundEnabled);
+    }
     saveSoundPreference();
     syncView(false);
   }
@@ -640,6 +784,9 @@
     renderSnapshot.receivers = state.receivers;
     renderSnapshot.shards = state.shards;
     renderSnapshot.beamSegments = state.beamSegments;
+    renderSnapshot.stabilityProgress =
+      state.stabilityTimer > 0 ? Math.min(1, state.stabilityTimer / STABILITY_DURATION) : 0;
+    renderSnapshot.pendingObstructionTimer = state.pendingObstructionTimer;
     renderSnapshot.debugMode = state.debugMode;
     return renderSnapshot;
   }
@@ -688,6 +835,9 @@
 
   function init() {
     loadSoundPreference();
+    if (NS.Audio && typeof NS.Audio.setEnabled === "function") {
+      NS.Audio.setEnabled(state.soundEnabled);
+    }
     loadProgression();
     if (NS.UI && typeof NS.UI.init === "function") {
       NS.UI.init();
@@ -700,9 +850,9 @@
     state.statusMessage = "Main Menu";
     syncView(false);
 
-    // Start the single Canvas animation loop with zero-allocation render snapshot
+    // Start the single Canvas animation loop with zero-allocation render snapshot + shard tick
     if (NS.Renderer && typeof NS.Renderer.start === "function") {
-      NS.Renderer.start(getRenderState);
+      NS.Renderer.start(getRenderState, update);
     }
   }
 
@@ -750,6 +900,7 @@
     selectReflector: selectReflector,
     cycleReflector: cycleReflector,
     rotateSelectedReflector: rotateSelectedReflector,
+    update: update,
     isLevelUnlocked: isLevelUnlocked,
     unlockLevel: unlockLevel
   };

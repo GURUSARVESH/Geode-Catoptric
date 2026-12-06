@@ -98,28 +98,43 @@
     const Game = NS.Game;
     const SCREENS = NS.SCREENS;
 
-    // Main Menu buttons
     if (elements.btnMenuPlay) {
       elements.btnMenuPlay.addEventListener("click", function () {
+        if (NS.Audio) NS.Audio.playMenuClick();
         Game.startLevel(1);
       });
     }
     if (elements.btnMenuLevels) {
-      elements.btnMenuLevels.addEventListener("click", Game.openLevelSelect);
+      elements.btnMenuLevels.addEventListener("click", function () {
+        if (NS.Audio) NS.Audio.playMenuClick();
+        Game.openLevelSelect();
+      });
     }
     if (elements.btnMenuHowto) {
-      elements.btnMenuHowto.addEventListener("click", Game.openHowToPlay);
+      elements.btnMenuHowto.addEventListener("click", function () {
+        if (NS.Audio) NS.Audio.playMenuClick();
+        Game.openHowToPlay();
+      });
     }
     if (elements.btnMenuSound) {
-      elements.btnMenuSound.addEventListener("click", Game.toggleSound);
+      elements.btnMenuSound.addEventListener("click", function () {
+        Game.toggleSound();
+        if (NS.Audio) NS.Audio.playMenuClick();
+      });
     }
 
     // Level Select & How to Play Back buttons
     if (elements.btnLevelsBack) {
-      elements.btnLevelsBack.addEventListener("click", Game.goToMainMenu);
+      elements.btnLevelsBack.addEventListener("click", function () {
+        if (NS.Audio) NS.Audio.playMenuClick();
+        Game.goToMainMenu();
+      });
     }
     if (elements.btnHowtoBack) {
-      elements.btnHowtoBack.addEventListener("click", Game.goToMainMenu);
+      elements.btnHowtoBack.addEventListener("click", function () {
+        if (NS.Audio) NS.Audio.playMenuClick();
+        Game.goToMainMenu();
+      });
     }
 
     // HUD buttons
@@ -353,9 +368,14 @@
         elements.hudSelectedReflector.textContent = "None";
       }
 
+      const canTilt =
+        isPlaying &&
+        typeof gameState.movesRemaining === "number" &&
+        gameState.movesRemaining > 0;
+
       if (elements.btnTiltCcw) {
         const canCcw =
-          isPlaying &&
+          canTilt &&
           Boolean(selectedRef) &&
           !selectedRef.locked &&
           selectedRef.angle - selectedRef.tiltIncrement >= selectedRef.minAngle;
@@ -367,7 +387,7 @@
 
       if (elements.btnTiltCw) {
         const canCw =
-          isPlaying &&
+          canTilt &&
           Boolean(selectedRef) &&
           !selectedRef.locked &&
           selectedRef.angle + selectedRef.tiltIncrement <= selectedRef.maxAngle;
