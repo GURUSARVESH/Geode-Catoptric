@@ -1,8 +1,13 @@
 /*
  * physics.js
- * 2D Vector Mathematics & Ray Propagation Engine for G1263 – Geode Catoptric.
- * Phase 7: Vector utilities, safe zero-vector handling, ray-bounds intersection,
- * and extensible beam segment propagation (prepared for Phase 9 reflections).
+ * 2D Vector Mathematics & Quartz-Facet Reflection Physics for G1263 – Geode Catoptric.
+ * Phase 7 & 9: Vector utilities, ray-segment intersection, R = D - 2(D·N)N reflection,
+ * multi-bounce propagation, and mathematical validation suite.
+ *
+ * Reflective-Side Rule:
+ * Each reflector has tangent T = (cos θ, sin θ) and front normal N = (-sin θ, cos θ).
+ * Rays approaching from the front normal side (D · N < -EPSILON) reflect cleanly.
+ * Rays striking the rear crystal housing (D · N >= -EPSILON) are absorbed ("reflector-back").
  */
 
 (function (global) {
@@ -11,6 +16,10 @@
   const NS = (global.GeodeCatoptric = global.GeodeCatoptric || {});
 
   const EPSILON = 1e-8;
+  const RAY_T_EPSILON = 1e-4;
+  const RAY_ORIGIN_OFFSET = 1e-2;
+  const DEFAULT_MAX_BOUNCES = 12;
+  const DEFAULT_MIN_INTENSITY = 0.05;
   const DEFAULT_BOUNDS = Object.freeze({
     minX: 0,
     minY: 0,
@@ -154,7 +163,150 @@
   }
 
   /* ========================================================================
-     3. Ray-Bounds Intersection & Beam Propagation
+     3. Reflector Geometry, Ray-Segment Intersection & Reflection Math
+     ======================================================================== */
+  /**
+   * Computes a reflector's effective optical chord endpoints A, B and front normal N.
+   * @param {object} reflector
+   * @returns {{a: {x: number, y: number}, b: {x: number, y: number}, tangent: {x: number, y: number}, normal: {x: number, y: number}}|null}
+   */
+  function getReflectorGeometry(reflector) {
+    if (!reflector || !isFiniteNumber(reflector.x) || !isFiniteNumber(reflector.y)) {
+      return null;
+    }
+    const width = isFiniteNumber(reflector.width) && reflector.width > 0 ? reflector.width : 88;
+    const angleDeg = isFiniteNumber(reflector.angle) ? reflector.angle : 0;
+    const rad = (angleDeg * Math.PI) / 180;
+    const tx = Math.cos(rad);
+    const ty = Math.sin(rad);
+    const halfW = width * 0.5;
+
+    return {
+      a: { x: reflector.x - tx * halfW, y: reflector.y - ty * halfW },
+      b: { x: reflector.x + tx * halfW, y: reflector.y + ty * halfW },
+      tangent: { x: tx, y: ty },
+      normal: { x: -ty, y: tx }
+    };
+  }
+
+  /**
+   * Computes mathematical reflection R = D - 2(D · N)N.
+   * @param {{x: number, y: number}} incomingDir
+   * @param {{x: number, y: number}} surfaceNormal
+   * @returns {{x: number, y: number}|null}
+   */
+  function reflectVector(incomingDir, surfaceNormal) {
+    const d = tryNormalize(incomingDir);
+    const n = tryNormalize(surfaceNormal);
+    if (!d || !n) {
+      return null;
+    }
+    const dDotN = dot(d, n);
+    const rx = d.x - 2 * dDotN * n.x;
+    const ry = d.y - 2 * dDotN * n.y;
+    return tryNormalize({ x: rx, y: ry });
+  }
+
+  /**
+   * Intersects ray P(t) = origin + t * direction (t > RAY_T_EPSILON) with segment AB.
+   * Handles parallel rays cleanly and ignores intersections behind the origin.
+   * @param {{x: number, y: number}} origin
+   * @param {{x: number, y: number}} direction
+   * @param {{x: number, y: number}} segA
+   * @param {{x: number, y: number}} segB
+   * @returns {{hit: boolean, point: {x: number, y: number}, distance: number, u: number}|null}
+   */
+  function intersectRayWithSegment(origin, direction, segA, segB) {
+    if (!isFiniteVector(origin) || !isFiniteVector(segA) || !isFiniteVector(segB)) {
+      return null;
+    }
+    const dir = tryNormalize(direction);
+    if (!dir) {
+      return null;
+    }
+
+    const segVec = subtract(segB, segA);
+    const denom = cross(dir, segVec);
+
+    // Parallel or collinear ray/segment
+    if (Math.abs(denom) <= EPSILON) {
+      return null;
+    }
+
+    const q = subtract(segA, origin);
+    const t = cross(q, segVec) / denom;
+    const u = cross(q, dir) / denom;
+
+    if (!Number.isFinite(t) || !Number.isFinite(u)) {
+      return null;
+    }
+    if (t <= RAY_T_EPSILON || u < -1e-6 || u > 1 + 1e-6) {
+      return null;
+    }
+
+    const clampedU = clamp(u, 0, 1);
+    return {
+      hit: true,
+      point: {
+        x: origin.x + dir.x * t,
+        y: origin.y + dir.y * t
+      },
+      distance: t,
+      u: clampedU
+    };
+  }
+
+  /**
+   * Finds the nearest valid intersection along a ray against Canvas bounds and reflectors.
+   * @param {{x: number, y: number}} origin
+   * @param {{x: number, y: number}} direction
+   * @param {{minX: number, minY: number, maxX: number, maxY: number}} bounds
+   * @param {Array<object>} reflectors
+   * @returns {object|null}
+   */
+  function findNearestIntersection(origin, direction, bounds, reflectors) {
+    const boundsHit = intersectRayWithBounds(origin, direction, bounds);
+    if (!boundsHit) {
+      return null;
+    }
+
+    let bestHit = {
+      hitType: boundsHit.wall,
+      hitId: null,
+      point: boundsHit.point,
+      distance: boundsHit.distance,
+      normal: boundsHit.normal,
+      reflector: null
+    };
+
+    if (reflectors && reflectors.length > 0) {
+      for (let i = 0; i < reflectors.length; i += 1) {
+        const ref = reflectors[i];
+        const geom = getReflectorGeometry(ref);
+        if (!geom) {
+          continue;
+        }
+
+        const segHit = intersectRayWithSegment(origin, direction, geom.a, geom.b);
+        if (segHit && segHit.distance < bestHit.distance) {
+          const isFrontFace = dot(direction, geom.normal) < -EPSILON;
+          bestHit = {
+            hitType: isFrontFace ? "reflector" : "reflector-back",
+            hitId: ref.id,
+            point: segHit.point,
+            distance: segHit.distance,
+            normal: geom.normal,
+            reflector: ref
+          };
+        }
+      }
+    }
+
+    return bestHit;
+  }
+
+  /* ========================================================================
+     4. Ray-Bounds Intersection & Multi-Bounce Beam Propagation
      ======================================================================== */
   /**
    * Computes where a ray P(t) = origin + t * direction (t >= 0) first exits
@@ -239,8 +391,8 @@
   }
 
   /**
-   * Propagates light from a SunlightSource through the logical chamber bounds.
-   * Stores segments in a structured array ready for multi-bounce Phase 9 reflections.
+   * Propagates light from a SunlightSource across reflectors up to chamber bounds.
+   * Enforces maxBounces, minIntensity, epsilon self-hit offsets, and finite coordinates.
    * @param {object} sunlightSource
    * @param {{minX: number, minY: number, maxX: number, maxY: number}} [bounds]
    * @param {object} [options]
@@ -256,46 +408,85 @@
       return segments;
     }
 
-    const dir = tryNormalize(sunlightSource.direction);
-    if (!dir) {
+    let currentDir = tryNormalize(sunlightSource.direction);
+    if (!currentDir) {
       // Zero-length or invalid direction vector: fail safely with no NaN segments
       return segments;
     }
 
     const b = bounds || DEFAULT_BOUNDS;
     const opts = options || {};
-    const maxBounces = typeof opts.maxBounces === "number" ? opts.maxBounces : 1;
+    const reflectors = Array.isArray(opts.reflectors) ? opts.reflectors : [];
+    const maxBounces =
+      typeof opts.maxBounces === "number" && opts.maxBounces >= 1
+        ? Math.floor(opts.maxBounces)
+        : DEFAULT_MAX_BOUNCES;
+    const minIntensity =
+      typeof opts.minIntensity === "number" && opts.minIntensity > 0
+        ? opts.minIntensity
+        : DEFAULT_MIN_INTENSITY;
 
-    const origin = {
+    let currentOrigin = {
       x: clamp(sunlightSource.x, b.minX, b.maxX),
       y: clamp(sunlightSource.y, b.minY, b.maxY)
     };
 
-    const intensity = isFiniteNumber(sunlightSource.intensity)
+    let currentIntensity = isFiniteNumber(sunlightSource.intensity)
       ? clamp(sunlightSource.intensity, 0, 2)
       : 1.0;
 
-    // Phase 7 casts the primary sunlight ray up to the chamber boundary
-    if (maxBounces >= 1) {
-      const hit = intersectRayWithBounds(origin, dir, b);
-      if (hit && hit.hit) {
-        const segmentData = {
-          start: { x: origin.x, y: origin.y },
-          end: { x: hit.point.x, y: hit.point.y },
-          direction: { x: dir.x, y: dir.y },
-          length: distance(origin, hit.point),
-          intensity: intensity,
-          bounceIndex: 0,
-          hitType: hit.wall,
-          hitId: null,
-          hitNormal: hit.normal
-        };
-        segments.push(
-          NS.Objects && typeof NS.Objects.createBeamSegment === "function"
-            ? NS.Objects.createBeamSegment(segmentData)
-            : segmentData
-        );
+    for (let bounce = 0; bounce < maxBounces; bounce += 1) {
+      if (currentIntensity < minIntensity) {
+        break;
       }
+
+      const hit = findNearestIntersection(currentOrigin, currentDir, b, reflectors);
+      if (!hit || !isFiniteVector(hit.point)) {
+        break;
+      }
+
+      const endPoint = {
+        x: clamp(hit.point.x, b.minX, b.maxX),
+        y: clamp(hit.point.y, b.minY, b.maxY)
+      };
+
+      const segmentData = {
+        start: { x: currentOrigin.x, y: currentOrigin.y },
+        end: endPoint,
+        direction: { x: currentDir.x, y: currentDir.y },
+        length: distance(currentOrigin, endPoint),
+        intensity: currentIntensity,
+        bounceIndex: bounce,
+        hitType: hit.hitType,
+        hitId: hit.hitId,
+        hitNormal: hit.normal
+      };
+
+      segments.push(
+        NS.Objects && typeof NS.Objects.createBeamSegment === "function"
+          ? NS.Objects.createBeamSegment(segmentData)
+          : segmentData
+      );
+
+      if (hit.hitType !== "reflector" || !hit.reflector) {
+        break;
+      }
+
+      const reflectedDir = reflectVector(currentDir, hit.normal);
+      if (!reflectedDir) {
+        break;
+      }
+
+      const reflectivity = isFiniteNumber(hit.reflector.reflectivity)
+        ? clamp(hit.reflector.reflectivity, 0, 1)
+        : 0.96;
+
+      currentIntensity *= reflectivity;
+      currentOrigin = {
+        x: clamp(endPoint.x + reflectedDir.x * RAY_ORIGIN_OFFSET, b.minX, b.maxX),
+        y: clamp(endPoint.y + reflectedDir.y * RAY_ORIGIN_OFFSET, b.minY, b.maxY)
+      };
+      currentDir = reflectedDir;
     }
 
     return segments;
@@ -402,6 +593,66 @@
     });
     record("Zero-length direction beam emits 0 safe segments", Array.isArray(badBeam) && badBeam.length === 0);
 
+    // Phase 9 reflection & multi-bounce validation
+    const hReflect = reflectVector({ x: 0.6, y: 0.8 }, { x: 0, y: -1 });
+    record(
+      "Horizontal mirror reflection (R = D - 2(D.N)N)",
+      hReflect && approxEqual(hReflect.x, 0.6) && approxEqual(hReflect.y, -0.8)
+    );
+
+    const vReflect = reflectVector({ x: 1, y: 0 }, { x: -1, y: 0 });
+    record(
+      "Vertical mirror head-on reflection",
+      vReflect && approxEqual(vReflect.x, -1) && approxEqual(vReflect.y, 0)
+    );
+
+    const r45 = reflectVector({ x: 1, y: 0 }, normalize({ x: -1, y: 1 }));
+    record(
+      "45-degree mirror turns +X beam to +Y",
+      r45 && approxEqual(r45.x, 0) && approxEqual(r45.y, 1)
+    );
+
+    const parallelSeg = intersectRayWithSegment(
+      { x: 0, y: 100 },
+      { x: 1, y: 0 },
+      { x: 200, y: 200 },
+      { x: 400, y: 200 }
+    );
+    record("Parallel ray-segment returns null", parallelSeg === null);
+
+    // Multi-bounce test across 2 angled reflectors
+    const srcMulti = { x: 100, y: 120, direction: { x: 1, y: 0 }, intensity: 1, enabled: true };
+    const twoMirrors = [
+      { id: "m1", x: 420, y: 120, width: 88, angle: 45, reflectivity: 0.95 },
+      { id: "m2", x: 420, y: 400, width: 88, angle: 225, reflectivity: 0.95 }
+    ];
+    const multiSegs = propagateBeam(srcMulti, bounds, { reflectors: twoMirrors, maxBounces: 8 });
+    record(
+      "Multi-bounce 45->225 hits right wall at y=400",
+      multiSegs.length === 3 &&
+        multiSegs[0].hitId === "m1" &&
+        multiSegs[1].hitId === "m2" &&
+        approxEqual(multiSegs[2].end.x, 960, 1e-2) &&
+        approxEqual(multiSegs[2].end.y, 400, 1e-2)
+    );
+
+    // Nearest intersection test (two reflectors in path -> closer one wins)
+    const twoInline = [
+      { id: "far", x: 600, y: 120, width: 80, angle: 45, reflectivity: 1 },
+      { id: "near", x: 300, y: 120, width: 80, angle: 45, reflectivity: 1 }
+    ];
+    const nearestSegs = propagateBeam(srcMulti, bounds, { reflectors: twoInline, maxBounces: 4 });
+    record("Nearest reflector intersection wins", nearestSegs.length >= 1 && nearestSegs[0].hitId === "near");
+
+    // Infinite-loop protection: two facing vertical mirrors bounce and cap at maxBounces
+    const facingMirrors = [
+      { id: "leftM", x: 200, y: 200, width: 100, angle: -90, reflectivity: 1 },
+      { id: "rightM", x: 600, y: 200, width: 100, angle: 90, reflectivity: 1 }
+    ];
+    const loopSrc = { x: 400, y: 200, direction: { x: 1, y: 0 }, intensity: 1, enabled: true };
+    const cappedSegs = propagateBeam(loopSrc, bounds, { reflectors: facingMirrors, maxBounces: 5 });
+    record("Infinite-loop protection caps segments at maxBounces=5", cappedSegs.length === 5);
+
     const passedCount = tests.filter(function (t) {
       return t.passed;
     }).length;
@@ -433,6 +684,10 @@
     angleToDirection: angleToDirection,
     directionToAngle: directionToAngle,
     intersectRayWithBounds: intersectRayWithBounds,
+    getReflectorGeometry: getReflectorGeometry,
+    reflectVector: reflectVector,
+    intersectRayWithSegment: intersectRayWithSegment,
+    findNearestIntersection: findNearestIntersection,
     propagateBeam: propagateBeam,
     runValidationSuite: runValidationSuite
   };
