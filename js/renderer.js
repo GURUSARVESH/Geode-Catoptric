@@ -667,6 +667,94 @@
     }
   }
 
+  function renderReceivers(ctx, receivers, time, freezeMotion) {
+    if (!receivers || receivers.length === 0) {
+      return;
+    }
+
+    const pulse = freezeMotion ? 1 : 0.85 + 0.15 * Math.sin(time * 3.2);
+
+    for (let i = 0; i < receivers.length; i += 1) {
+      const rec = receivers[i];
+      const r = rec.radius || 22;
+      const isActive = Boolean(rec.active);
+      const isExact = Boolean(rec.exactMatch);
+
+      ctx.save();
+      ctx.translate(rec.x, rec.y);
+
+      if (isActive) {
+        // Active emerald-green & golden energy aura
+        ctx.globalAlpha = (isExact ? 0.34 : 0.24) * pulse;
+        ctx.fillStyle = isExact ? rec.visual.exactColor : rec.visual.activeColor;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 1.75, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Outer pulse confirmation ring
+        ctx.globalAlpha = 0.72 * pulse;
+        ctx.strokeStyle = isExact ? "#FBBF24" : "#34D399";
+        ctx.lineWidth = isExact ? 2.2 : 1.6;
+        ctx.beginPath();
+        ctx.arc(0, 0, r + 5 * pulse, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Dark crystalline receiver housing
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = isActive ? "#0B2922" : "#0B1124";
+      ctx.strokeStyle = isActive
+        ? (isExact ? "#FBBF24" : rec.visual.activeColor)
+        : rec.visual.idleColor;
+      ctx.lineWidth = isActive ? 2.4 : 1.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Inner target reticle ring
+      ctx.strokeStyle = isActive ? "#FDE68A" : "rgba(34, 211, 238, 0.35)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.52, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Diamond crystalline solar core
+      const coreSize = r * 0.38;
+      ctx.fillStyle = isActive
+        ? (isExact ? "#FFFDF5" : "#FBBF24")
+        : "#1E293B";
+      ctx.strokeStyle = isActive ? "#FBBF24" : "rgba(34, 211, 238, 0.6)";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(0, -coreSize);
+      ctx.lineTo(coreSize, 0);
+      ctx.lineTo(0, coreSize);
+      ctx.lineTo(-coreSize, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Exact-match micro badge above receiver
+      if (isExact) {
+        ctx.font = "700 10px monospace";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "bottom";
+        ctx.fillStyle = "#FBBF24";
+        ctx.fillText("EXACT", 0, -r - 8);
+      }
+
+      // Receiver label below
+      ctx.font = "600 11px monospace";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "top";
+      ctx.fillStyle = isActive ? "#A7F3D0" : "#94A3B8";
+      ctx.fillText(rec.label || "RX", 0, r + 8);
+
+      ctx.restore();
+    }
+  }
+
   function renderGameplayLayer(ctx, state, time) {
     if (!state || !isGameplayRenderableScreen(state.screen)) {
       return;
@@ -678,6 +766,7 @@
 
     renderLightBeams(ctx, state.beamSegments, time, freezeMotion);
     renderSunlightSource(ctx, state.sunlightSource, time, freezeMotion);
+    renderReceivers(ctx, state.receivers, time, freezeMotion);
     renderReflectors(ctx, state.reflectors, time, freezeMotion);
     renderDebugOverlay(ctx, state);
   }

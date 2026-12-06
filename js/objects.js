@@ -459,6 +459,57 @@
     };
   }
 
+  /**
+   * Creates a configurable SolarReceiver target object.
+   * @param {object} config
+   * @returns {object}
+   */
+  function createSolarReceiver(config) {
+    const cfg = config || {};
+    const id = typeof cfg.id === "string" && cfg.id ? cfg.id : "rec-1";
+    const label = typeof cfg.label === "string" && cfg.label ? cfg.label : "RX1";
+    const x = typeof cfg.x === "number" && Number.isFinite(cfg.x) ? cfg.x : 760;
+    const y = typeof cfg.y === "number" && Number.isFinite(cfg.y) ? cfg.y : 400;
+    const radius = typeof cfg.radius === "number" && cfg.radius > 4 ? cfg.radius : 22;
+    const requiredIntensity =
+      typeof cfg.requiredIntensity === "number" && Number.isFinite(cfg.requiredIntensity)
+        ? cfg.requiredIntensity
+        : 0.4;
+    const exactTolerance =
+      typeof cfg.exactTolerance === "number" && cfg.exactTolerance > 0
+        ? cfg.exactTolerance
+        : 4.5;
+    const requiredAngle =
+      typeof cfg.requiredAngle === "number" && Number.isFinite(cfg.requiredAngle)
+        ? cfg.requiredAngle
+        : null;
+    const directionTolerance =
+      typeof cfg.directionTolerance === "number" && cfg.directionTolerance > 0
+        ? cfg.directionTolerance
+        : 8;
+
+    return {
+      id: id,
+      label: label,
+      x: x,
+      y: y,
+      radius: radius,
+      requiredIntensity: requiredIntensity,
+      active: false,
+      exactMatch: false,
+      closestDistance: Infinity,
+      exactTolerance: exactTolerance,
+      requiredAngle: requiredAngle,
+      directionTolerance: directionTolerance,
+      absorbsBeam: cfg.absorbsBeam !== false,
+      visual: {
+        idleColor: (cfg.visual && cfg.visual.idleColor) || "#22D3EE",
+        activeColor: (cfg.visual && cfg.visual.activeColor) || "#10B981",
+        exactColor: (cfg.visual && cfg.visual.exactColor) || "#FBBF24"
+      }
+    };
+  }
+
   NS.Objects = {
     createSeededRng: createSeededRng,
     createDecorativeCrystal: createDecorativeCrystal,
@@ -466,6 +517,7 @@
     createGeodeEnvironment: createGeodeEnvironment,
     createSunlightSource: createSunlightSource,
     createBeamSegment: createBeamSegment,
-    createReflector: createReflector
+    createReflector: createReflector,
+    createSolarReceiver: createSolarReceiver
   };
 })(window);
