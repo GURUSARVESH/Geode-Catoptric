@@ -20,6 +20,7 @@
   let environment = null;
 
   let stateProvider = null;
+  let tickHandler = null;
   let rafId = null;
   let lastTimestamp = 0;
   let animTime = 0;
@@ -340,7 +341,8 @@
       screen === SCREENS.PLAYING ||
       screen === SCREENS.PAUSED ||
       screen === SCREENS.VICTORY ||
-      screen === SCREENS.DEFEAT
+      screen === SCREENS.DEFEAT ||
+      screen === SCREENS.CAMPAIGN_COMPLETE
     );
   }
 
@@ -353,9 +355,24 @@
     ctx.translate(point.x, point.y);
 
     const isReflection = hitType === "reflector";
+    const isShardHit = hitType === "shard";
     const scale = isReflection ? 0.88 : 1;
 
-    if (impactGlowGradient) {
+    if (isShardHit) {
+      // Crimson-rose obstruction scatter burst
+      ctx.globalAlpha = 0.48 * pulse;
+      ctx.fillStyle = "#F43F5E";
+      ctx.beginPath();
+      ctx.arc(0, 0, 14, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.globalAlpha = 0.85 * pulse;
+      ctx.strokeStyle = "#FDA4AF";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, 9, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (impactGlowGradient) {
       ctx.globalAlpha = (isReflection ? 0.95 : 0.85) * pulse;
       ctx.fillStyle = impactGlowGradient;
       ctx.beginPath();
@@ -374,7 +391,7 @@
 
     // Crisp warm-white contact core
     ctx.globalAlpha = 0.96;
-    ctx.fillStyle = "#FFFDF5";
+    ctx.fillStyle = isShardHit ? "#FFE4E6" : "#FFFDF5";
     ctx.beginPath();
     ctx.arc(0, 0, isReflection ? 3.2 : 2.8, 0, Math.PI * 2);
     ctx.fill();
@@ -756,6 +773,135 @@
     }
   }
 
+  function renderResonantShards(ctx, shards, time, freezeMotion) {
+    if (!shards || shards.length === 0) {
+      return;
+    }
+
+    const pulse = freezeMotion ? 1 : 0.82 + 0.18 * Math.sin(time * 3.8);
+
+    for (let i = 0; i < shards.length; i += 1) {
+      const shard = shards[i];
+      if (!shard || shard.active === false) {
+        continue;
+      }
+
+      const r = shard.radius || 16;
+      const isBlocking = Boolean(shard.blocking);
+
+      ctx.save();
+      ctx.translate(shard.x, shard.y);
+
+      // Subtle crimson/magenta hazard aura ring
+      ctx.globalAlpha = (isBlocking ? 0.42 : 0.2) * pulse;
+      ctx.fillStyle = isBlocking ? "#F43F5E" : "#BE123C";
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.65, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.globalAlpha = isBlocking ? 0.92 : 0.55;
+      ctx.strokeStyle = isBlocking ? "#FDA4AF" : "#F43F5E";
+      ctx.lineWidth = isBlocking ? 1.8 : 1.2;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 4, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Hexagonal faceted crimson/magenta crystal silhouette
+      const angleOffset = freezeMotion ? 0 : Math.sin(time * 1.4 + i) * 0.12;
+      ctx.rotate(angleOffset);
+
+      ctx.globalAlpha = 0.96;
+      ctx.fillStyle = shard.visual ? shard.visual.bodyColor : "#BE123C";
+      ctx.strokeStyle = shard.visual ? shard.visual.edgeColor : "#FB7185";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(0, -r);
+      ctx.lineTo(r * 0.82, -r * 0.35);
+      ctx.lineTo(r * 0.65, r * 0.72);
+      ctx.lineTo(0, r);
+      ctx.lineTo(-r * 0.65, r * 0.72);
+      ctx.lineTo(-r * 0.82, -r * 0.35);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Inner magenta & pale-rose specular facet
+      ctx.fillStyle = shard.visual ? shard.visual.highlightColor : "#F43F5E";
+      ctx.globalAlpha = 0.52;
+      ctx.beginPath();
+      ctx.moveTo(0, -r);
+      ctx.lineTo(r * 0.82, -r * 0.35);
+      ctx.lineTo(0, r * 0.15);
+      ctx.lineTo(-r * 0.3, -r * 0.3);
+      ctx.closePath();
+      ctx.fill();
+
+      // Glowing core diamond
+      ctx.globalAlpha = 0.9;
+      ctx.fillStyle = shard.visual ? shard.visual.coreColor : "#FDA4AF";
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 0.35);
+      ctx.lineTo(r * 0.28, 0);
+      ctx.lineTo(0, r * 0.35);
+      ctx.lineTo(-r * 0.28, 0);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.restore();
+
+      // Hazard label
+      ctx.save();
+      ctx.font = "600 10px monospace";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "top";
+      ctx.fillStyle = isBlocking ? "#FFE4E6" : "#FDA4AF";
+      ctx.fillText(isBlocking ? shard.label + " BLOCK" : shard.label, shard.x, shard.y + r + 7);
+      ctx.restore();
+    }
+  }
+
+  function renderTimingIndicator(ctx, state) {
+    if (!state || state.screen !== NS.SCREENS.PLAYING) {
+      return;
+    }
+
+    if (state.stabilityProgress > 0 && state.stabilityProgress < 1) {
+      const barW = 190;
+      const barH = 8;
+      const bx = (LOGICAL_WIDTH - barW) * 0.5;
+      const by = LOGICAL_HEIGHT - 24;
+
+      ctx.save();
+      ctx.fillStyle = "rgba(8, 11, 24, 0.84)";
+      ctx.strokeStyle = "#34D399";
+      ctx.lineWidth = 1;
+      ctx.fillRect(bx, by, barW, barH);
+      ctx.fillStyle = "#34D399";
+      ctx.fillRect(bx + 1, by + 1, (barW - 2) * state.stabilityProgress, barH - 2);
+      ctx.strokeRect(bx, by, barW, barH);
+      ctx.font = "600 11px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "bottom";
+      ctx.fillStyle = "#A7F3D0";
+      ctx.fillText("Stabilizing Solar Resonance...", LOGICAL_WIDTH * 0.5, by - 4);
+      ctx.restore();
+    } else if (state.pendingObstructionTimer > 0) {
+      ctx.save();
+      ctx.font = "600 12px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "bottom";
+      ctx.fillStyle = "#FDE68A";
+      ctx.fillText(
+        "Shard Obstruction — Resolving Path (" + state.pendingObstructionTimer.toFixed(1) + "s)",
+        LOGICAL_WIDTH * 0.5,
+        LOGICAL_HEIGHT - 16
+      );
+      ctx.restore();
+    }
+  }
+
   function renderGameplayLayer(ctx, state, time) {
     if (!state || !isGameplayRenderableScreen(state.screen)) {
       return;
@@ -769,6 +915,8 @@
     renderSunlightSource(ctx, state.sunlightSource, time, freezeMotion);
     renderReceivers(ctx, state.receivers, time, freezeMotion);
     renderReflectors(ctx, state.reflectors, time, freezeMotion);
+    renderResonantShards(ctx, state.shards, time, freezeMotion);
+    renderTimingIndicator(ctx, state);
     renderDebugOverlay(ctx, state);
   }
 
@@ -896,6 +1044,10 @@
     const dt = Math.min(Math.max(rawDt, 0), 0.05);
     lastTimestamp = timestamp;
 
+    if (typeof tickHandler === "function") {
+      tickHandler(dt);
+    }
+
     const currentState = typeof stateProvider === "function" ? stateProvider() : null;
     renderFrame(dt, currentState);
 
@@ -960,10 +1112,14 @@
   /**
    * Starts the single requestAnimationFrame loop (safe against duplicate calls).
    * @param {function(): object} [getStateFn]
+   * @param {function(number): void} [onTickFn]
    */
-  function start(getStateFn) {
+  function start(getStateFn, onTickFn) {
     if (typeof getStateFn === "function") {
       stateProvider = getStateFn;
+    }
+    if (typeof onTickFn === "function") {
+      tickHandler = onTickFn;
     }
 
     if (rafId !== null) {
