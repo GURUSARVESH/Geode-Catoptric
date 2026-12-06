@@ -1,5 +1,353 @@
 /*
  * ui.js
- * Screen navigation, Main Menu, HUD updates, and Win/Loss/Pause overlays.
- * To be implemented in Phases 5 and 11.
+ * Screen navigation, Main Menu, Level Select cards, How to Play, Sound toggle, and HUD updates.
+ * Phase 5: Centralized UI overlay and event controller.
  */
+
+(function (global) {
+  "use strict";
+
+  const NS = (global.GeodeCatoptric = global.GeodeCatoptric || {});
+
+  let elements = null;
+  let isInitialized = false;
+  let lastRenderedScreen = null;
+
+  /**
+   * Caches references to all HUD, button, and overlay DOM elements.
+   */
+  function cacheElements() {
+    const SCREENS = NS.SCREENS;
+    elements = {
+      hud: document.getElementById("hud"),
+      hudLevel: document.getElementById("hud-level"),
+      hudMoves: document.getElementById("hud-moves"),
+      hudReceivers: document.getElementById("hud-receivers"),
+      hudStatus: document.getElementById("hud-status"),
+
+      btnRestart: document.getElementById("btn-restart"),
+      btnPause: document.getElementById("btn-pause"),
+      btnMainMenu: document.getElementById("btn-main-menu"),
+
+      screensContainer: document.getElementById("screens-container"),
+      panels: {
+        [SCREENS.MAIN_MENU]: document.getElementById("screen-main-menu"),
+        [SCREENS.LEVEL_SELECT]: document.getElementById("screen-level-select"),
+        [SCREENS.HOW_TO_PLAY]: document.getElementById("screen-how-to-play"),
+        [SCREENS.PAUSED]: document.getElementById("screen-pause"),
+        [SCREENS.VICTORY]: document.getElementById("screen-victory"),
+        [SCREENS.DEFEAT]: document.getElementById("screen-defeat")
+      },
+
+      // Main Menu controls
+      btnMenuPlay: document.getElementById("btn-menu-play"),
+      btnMenuLevels: document.getElementById("btn-menu-levels"),
+      btnMenuHowto: document.getElementById("btn-menu-howto"),
+      btnMenuSound: document.getElementById("btn-menu-sound"),
+
+      // Level Select controls
+      levelCardsGrid: document.getElementById("level-cards-grid"),
+      btnLevelsBack: document.getElementById("btn-levels-back"),
+
+      // How to Play controls
+      btnHowtoBack: document.getElementById("btn-howto-back"),
+
+      // Pause overlay controls
+      btnPauseResume: document.getElementById("btn-pause-resume"),
+      btnPauseRestart: document.getElementById("btn-pause-restart"),
+      btnPauseMenu: document.getElementById("btn-pause-menu"),
+
+      // Victory overlay controls (prepared for Phase 11)
+      btnVictoryNext: document.getElementById("btn-victory-next"),
+      btnVictoryReplay: document.getElementById("btn-victory-replay"),
+      btnVictoryMenu: document.getElementById("btn-victory-menu"),
+
+      // Defeat overlay controls (prepared for Phase 11)
+      btnDefeatRetry: document.getElementById("btn-defeat-retry"),
+      btnDefeatMenu: document.getElementById("btn-defeat-menu")
+    };
+  }
+
+  /**
+   * Binds click and keyboard listeners once (guarded against duplicate bindings).
+   */
+  function bindEvents() {
+    if (isInitialized || !elements) {
+      return;
+    }
+
+    const Game = NS.Game;
+    const SCREENS = NS.SCREENS;
+
+    // Main Menu buttons
+    if (elements.btnMenuPlay) {
+      elements.btnMenuPlay.addEventListener("click", function () {
+        Game.startLevel(1);
+      });
+    }
+    if (elements.btnMenuLevels) {
+      elements.btnMenuLevels.addEventListener("click", Game.openLevelSelect);
+    }
+    if (elements.btnMenuHowto) {
+      elements.btnMenuHowto.addEventListener("click", Game.openHowToPlay);
+    }
+    if (elements.btnMenuSound) {
+      elements.btnMenuSound.addEventListener("click", Game.toggleSound);
+    }
+
+    // Level Select & How to Play Back buttons
+    if (elements.btnLevelsBack) {
+      elements.btnLevelsBack.addEventListener("click", Game.goToMainMenu);
+    }
+    if (elements.btnHowtoBack) {
+      elements.btnHowtoBack.addEventListener("click", Game.goToMainMenu);
+    }
+
+    // HUD buttons
+    if (elements.btnRestart) {
+      elements.btnRestart.addEventListener("click", Game.restartLevel);
+    }
+    if (elements.btnPause) {
+      elements.btnPause.addEventListener("click", Game.pauseGame);
+    }
+    if (elements.btnMainMenu) {
+      elements.btnMainMenu.addEventListener("click", Game.goToMainMenu);
+    }
+
+    // Pause screen buttons
+    if (elements.btnPauseResume) {
+      elements.btnPauseResume.addEventListener("click", Game.resumeGame);
+    }
+    if (elements.btnPauseRestart) {
+      elements.btnPauseRestart.addEventListener("click", Game.restartLevel);
+    }
+    if (elements.btnPauseMenu) {
+      elements.btnPauseMenu.addEventListener("click", Game.goToMainMenu);
+    }
+
+    // Victory screen buttons (prepared for future phases)
+    if (elements.btnVictoryNext) {
+      elements.btnVictoryNext.addEventListener("click", Game.handleVictoryNext);
+    }
+    if (elements.btnVictoryReplay) {
+      elements.btnVictoryReplay.addEventListener("click", Game.restartLevel);
+    }
+    if (elements.btnVictoryMenu) {
+      elements.btnVictoryMenu.addEventListener("click", Game.goToMainMenu);
+    }
+
+    // Defeat screen buttons (prepared for future phases)
+    if (elements.btnDefeatRetry) {
+      elements.btnDefeatRetry.addEventListener("click", Game.restartLevel);
+    }
+    if (elements.btnDefeatMenu) {
+      elements.btnDefeatMenu.addEventListener("click", Game.goToMainMenu);
+    }
+
+    // Global Escape shortcut for Pause / Resume and sub-menu Back
+    document.addEventListener("keydown", function (event) {
+      if (event.key !== "Escape") {
+        return;
+      }
+
+      const currentState = Game.getState();
+      if (currentState.screen === SCREENS.PLAYING || currentState.screen === SCREENS.PAUSED) {
+        event.preventDefault();
+        Game.togglePause();
+      } else if (
+        currentState.screen === SCREENS.LEVEL_SELECT ||
+        currentState.screen === SCREENS.HOW_TO_PLAY
+      ) {
+        event.preventDefault();
+        Game.goToMainMenu();
+      }
+    });
+
+    isInitialized = true;
+  }
+
+  /**
+   * Builds and updates the five level selection cards inside #level-cards-grid.
+   * @param {Array<{id: number, title: string, difficulty: string, unlocked: boolean}>} levels
+   */
+  function renderLevelCards(levels) {
+    if (!elements || !elements.levelCardsGrid) {
+      return;
+    }
+
+    elements.levelCardsGrid.innerHTML = "";
+
+    levels.forEach(function (lvl) {
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = "level-card " + (lvl.unlocked ? "level-card--unlocked" : "level-card--locked");
+      card.setAttribute("role", "listitem");
+      card.dataset.levelId = String(lvl.id);
+
+      const topRow = document.createElement("div");
+      topRow.className = "level-card__top";
+
+      const numSpan = document.createElement("span");
+      numSpan.className = "level-card__number";
+      numSpan.textContent = "Level " + lvl.id;
+
+      const badgeSpan = document.createElement("span");
+      badgeSpan.className = "level-card__badge";
+      badgeSpan.textContent = lvl.unlocked ? "Unlocked" : "Locked";
+
+      topRow.appendChild(numSpan);
+      topRow.appendChild(badgeSpan);
+
+      const titleSpan = document.createElement("span");
+      titleSpan.className = "level-card__title";
+      titleSpan.textContent = lvl.title;
+
+      const metaSpan = document.createElement("span");
+      metaSpan.className = "level-card__meta";
+      metaSpan.textContent = "Difficulty: " + lvl.difficulty;
+
+      card.appendChild(topRow);
+      card.appendChild(titleSpan);
+      card.appendChild(metaSpan);
+
+      if (lvl.unlocked) {
+        card.addEventListener("click", function () {
+          NS.Game.startLevel(lvl.id);
+        });
+      } else {
+        card.disabled = true;
+        card.setAttribute("aria-disabled", "true");
+      }
+
+      elements.levelCardsGrid.appendChild(card);
+    });
+  }
+
+  /**
+   * Updates the Sound On/Off button label and visual state.
+   * @param {boolean} soundEnabled
+   */
+  function renderSoundToggle(soundEnabled) {
+    if (!elements || !elements.btnMenuSound) {
+      return;
+    }
+
+    elements.btnMenuSound.textContent = soundEnabled ? "Sound: On" : "Sound: Off";
+    elements.btnMenuSound.setAttribute("aria-pressed", String(soundEnabled));
+    elements.btnMenuSound.classList.toggle("is-muted", !soundEnabled);
+  }
+
+  /**
+   * Moves keyboard focus to a sensible primary control on screen transitions.
+   * @param {string} screen
+   */
+  function focusPrimaryControl(screen) {
+    const SCREENS = NS.SCREENS;
+    let target = null;
+
+    if (screen === SCREENS.MAIN_MENU) {
+      target = elements.btnMenuPlay;
+    } else if (screen === SCREENS.LEVEL_SELECT) {
+      target =
+        (elements.levelCardsGrid && elements.levelCardsGrid.querySelector("button:not(:disabled)")) ||
+        elements.btnLevelsBack;
+    } else if (screen === SCREENS.HOW_TO_PLAY) {
+      target = elements.btnHowtoBack;
+    } else if (screen === SCREENS.PAUSED) {
+      target = elements.btnPauseResume;
+    } else if (screen === SCREENS.VICTORY) {
+      target = elements.btnVictoryNext;
+    } else if (screen === SCREENS.DEFEAT) {
+      target = elements.btnDefeatRetry;
+    } else if (screen === SCREENS.PLAYING) {
+      target = elements.btnPause;
+    }
+
+    if (target && typeof target.focus === "function") {
+      target.focus();
+    }
+  }
+
+  /**
+   * Syncs HUD visibility, values, and active overlay visibility with central game state.
+   * @param {object} gameState
+   * @param {boolean} [shouldFocus=false]
+   */
+  function render(gameState, shouldFocus) {
+    if (!elements) {
+      return;
+    }
+
+    const SCREENS = NS.SCREENS;
+    const isMenuContext =
+      gameState.screen === SCREENS.MAIN_MENU ||
+      gameState.screen === SCREENS.LEVEL_SELECT ||
+      gameState.screen === SCREENS.HOW_TO_PLAY;
+
+    // Show HUD during active/paused/end-of-level gameplay screens; hide in menus
+    if (elements.hud) {
+      elements.hud.classList.toggle("is-hidden", isMenuContext);
+      elements.hud.setAttribute("aria-hidden", String(isMenuContext));
+    }
+
+    if (elements.hudLevel) {
+      elements.hudLevel.textContent = String(gameState.currentLevel);
+    }
+    if (elements.hudMoves) {
+      elements.hudMoves.textContent = String(gameState.movesRemaining);
+    }
+    if (elements.hudReceivers) {
+      elements.hudReceivers.textContent = String(gameState.receiversStatus);
+    }
+    if (elements.hudStatus) {
+      elements.hudStatus.textContent = String(gameState.statusMessage);
+    }
+
+    // Show only the single relevant overlay panel
+    let hasActiveOverlay = false;
+    Object.keys(elements.panels).forEach(function (screenKey) {
+      const panel = elements.panels[screenKey];
+      if (!panel) {
+        return;
+      }
+
+      const isActive = gameState.screen === screenKey;
+      panel.classList.toggle("is-hidden", !isActive);
+      panel.setAttribute("aria-hidden", String(!isActive));
+
+      if (isActive) {
+        hasActiveOverlay = true;
+      }
+    });
+
+    if (elements.screensContainer) {
+      elements.screensContainer.classList.toggle("is-active", hasActiveOverlay);
+    }
+
+    renderSoundToggle(gameState.soundEnabled);
+
+    if (gameState.screen === SCREENS.LEVEL_SELECT || lastRenderedScreen === null) {
+      renderLevelCards(gameState.levels);
+    }
+
+    if (NS.App && typeof NS.App.resizeCanvas === "function") {
+      NS.App.resizeCanvas();
+    }
+
+    if (shouldFocus && lastRenderedScreen !== gameState.screen) {
+      focusPrimaryControl(gameState.screen);
+    }
+
+    lastRenderedScreen = gameState.screen;
+  }
+
+  function init() {
+    cacheElements();
+    bindEvents();
+  }
+
+  NS.UI = {
+    init: init,
+    render: render
+  };
+})(window);

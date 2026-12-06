@@ -1,26 +1,36 @@
 /*
  * main.js
  * Application entry point and HTML5 Canvas initialization.
- * Phase 3: Initializes the 960x540 Canvas, 2D context, 16:9 resizing,
- * and renders a temporary background to verify Canvas functionality.
+ * Phase 3-5: Initializes the 960x540 Canvas, 2D context, 16:9 resizing,
+ * renders the temporary verification screen, and boots Game/UI navigation.
  */
 
-(function () {
+(function (global) {
   "use strict";
+
+  const NS = (global.GeodeCatoptric = global.GeodeCatoptric || {});
 
   const LOGICAL_WIDTH = 960;
   const LOGICAL_HEIGHT = 540;
   const ASPECT_RATIO = LOGICAL_WIDTH / LOGICAL_HEIGHT;
 
+  let canvasRef = null;
+  let ctxRef = null;
+
   /**
    * Resizes the Canvas display size while preserving the 16:9 aspect ratio
    * and keeping the internal logical resolution fixed at 960x540.
-   * @param {HTMLCanvasElement} canvas
+   * @param {HTMLCanvasElement} [canvas]
    */
   function resizeCanvas(canvas) {
-    const horizontalPadding = window.innerWidth <= 600 ? 24 : 44;
-    const maxWidth = Math.min(window.innerWidth - horizontalPadding, LOGICAL_WIDTH);
-    const maxHeight = Math.max(180, window.innerHeight * 0.65);
+    const targetCanvas = canvas || canvasRef;
+    if (!targetCanvas) {
+      return;
+    }
+
+    const horizontalPadding = global.innerWidth <= 600 ? 24 : 44;
+    const maxWidth = Math.min(global.innerWidth - horizontalPadding, LOGICAL_WIDTH);
+    const maxHeight = Math.max(180, global.innerHeight * 0.65);
 
     let displayWidth = Math.max(240, maxWidth);
     let displayHeight = displayWidth / ASPECT_RATIO;
@@ -30,16 +40,22 @@
       displayWidth = displayHeight * ASPECT_RATIO;
     }
 
-    canvas.style.width = Math.round(displayWidth) + "px";
-    canvas.style.height = Math.round(displayHeight) + "px";
+    targetCanvas.style.width = Math.round(displayWidth) + "px";
+    targetCanvas.style.height = Math.round(displayHeight) + "px";
   }
 
   /**
    * Draws a temporary crystalline geode test background so we can verify
    * that the Canvas and 2D rendering context work properly.
    * @param {CanvasRenderingContext2D} ctx
+   * @param {{heading?: string, subheading?: string}} [options]
    */
-  function renderTemporaryBackground(ctx) {
+  function renderTemporaryBackground(ctx, options) {
+    const heading = (options && options.heading) || "G1263 – Geode Catoptric";
+    const subheading =
+      (options && options.subheading) ||
+      "HTML5 Canvas Initialized (960 × 540 | 16:9 Aspect Ratio)";
+
     // Deep indigo-to-violet gradient backdrop
     const bgGradient = ctx.createLinearGradient(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
     bgGradient.addColorStop(0, "#120c24");
@@ -69,7 +85,7 @@
     }
 
     // Inner frame border
-    ctx.strokeStyle = "#6ec6ff";
+    ctx.strokeStyle = "#22D3EE";
     ctx.lineWidth = 2;
     ctx.strokeRect(12, 12, LOGICAL_WIDTH - 24, LOGICAL_HEIGHT - 24);
 
@@ -77,23 +93,30 @@
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
 
-    ctx.fillStyle = "#ffd97d";
-    ctx.font = "bold 28px sans-serif";
-    ctx.fillText("G1263 – Geode Catoptric", LOGICAL_WIDTH / 2, LOGICAL_HEIGHT / 2 - 20);
+    ctx.fillStyle = "#FBBF24";
+    ctx.font = "bold 26px sans-serif";
+    ctx.fillText(heading, LOGICAL_WIDTH / 2, LOGICAL_HEIGHT / 2 - 20);
 
-    ctx.fillStyle = "#cce8ff";
+    ctx.fillStyle = "#E2E8F0";
     ctx.font = "16px sans-serif";
-    ctx.fillText(
-      "HTML5 Canvas Initialized (960 × 540 | 16:9 Aspect Ratio)",
-      LOGICAL_WIDTH / 2,
-      LOGICAL_HEIGHT / 2 + 18
-    );
+    ctx.fillText(subheading, LOGICAL_WIDTH / 2, LOGICAL_HEIGHT / 2 + 18);
   }
 
   /**
-   * Initializes the Canvas element and updates placeholder status text.
+   * Re-renders the temporary verification Canvas screen with optional level text.
+   * @param {{heading?: string, subheading?: string}} [options]
    */
-  function initCanvasFoundation() {
+  function renderTemporaryScreen(options) {
+    if (!ctxRef) {
+      return;
+    }
+    renderTemporaryBackground(ctxRef, options);
+  }
+
+  /**
+   * Initializes the Canvas element and boots the Phase 5 Game/UI navigation system.
+   */
+  function initApp() {
     const canvas = document.getElementById("game-canvas");
     const statusElement = document.getElementById("hud-status");
 
@@ -111,6 +134,9 @@
       return;
     }
 
+    canvasRef = canvas;
+    ctxRef = ctx;
+
     // Ensure logical buffer matches 960x540
     canvas.width = LOGICAL_WIDTH;
     canvas.height = LOGICAL_HEIGHT;
@@ -119,14 +145,21 @@
     resizeCanvas(canvas);
     renderTemporaryBackground(ctx);
 
-    window.addEventListener("resize", function () {
+    global.addEventListener("resize", function () {
       resizeCanvas(canvas);
     });
 
-    if (statusElement) {
-      statusElement.textContent = "Canvas Ready (Phase 3)";
+    if (NS.Game && typeof NS.Game.init === "function") {
+      NS.Game.init();
     }
   }
 
-  document.addEventListener("DOMContentLoaded", initCanvasFoundation);
-})();
+  NS.App = {
+    LOGICAL_WIDTH: LOGICAL_WIDTH,
+    LOGICAL_HEIGHT: LOGICAL_HEIGHT,
+    resizeCanvas: resizeCanvas,
+    renderTemporaryScreen: renderTemporaryScreen
+  };
+
+  document.addEventListener("DOMContentLoaded", initApp);
+})(window);
