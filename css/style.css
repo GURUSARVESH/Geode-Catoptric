@@ -550,6 +550,172 @@ button:disabled {
   color: var(--color-red);
 }
 
+/* Main Menu Enhancements */
+.menu-eyebrow {
+  margin: 0;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-gold);
+}
+
+.screen-actions--stacked {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+  max-width: 340px;
+}
+
+.screen-actions--stacked button {
+  width: 100%;
+  min-width: 0;
+}
+
+.btn-sound {
+  border-color: rgba(34, 211, 238, 0.5);
+  color: #A5F3FC;
+}
+
+.btn-sound.is-muted {
+  border-color: rgba(244, 63, 94, 0.55);
+  color: #FDA4AF;
+  background: linear-gradient(180deg, rgba(61, 23, 41, 0.88) 0%, rgba(32, 13, 27, 0.94) 100%);
+}
+
+/* Level Selection Overlay & Cards */
+.screen-panel--levels {
+  width: min(690px, 100%);
+  border-color: var(--border-cyan);
+}
+
+.screen-panel--levels h2 {
+  color: var(--color-cyan);
+}
+
+.level-grid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+.level-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  gap: 0.3rem;
+  padding: 0.75rem 0.85rem;
+  border-radius: var(--radius-md);
+  border: 1px solid rgba(34, 211, 238, 0.45);
+  background: linear-gradient(155deg, rgba(24, 34, 72, 0.92) 0%, rgba(12, 17, 38, 0.96) 100%);
+}
+
+.level-card__top {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.level-card__number {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--color-cyan);
+}
+
+.level-card__badge {
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 0.14rem 0.45rem;
+  border-radius: 999px;
+  border: 1px solid rgba(34, 211, 238, 0.45);
+  background: var(--color-cyan-soft);
+  color: #CFFAFE;
+}
+
+.level-card__title {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--color-ice);
+}
+
+.level-card__meta {
+  font-size: 0.76rem;
+  color: var(--color-gold);
+}
+
+.level-card--locked {
+  border-color: rgba(148, 163, 184, 0.25);
+  background: linear-gradient(155deg, rgba(16, 21, 44, 0.78) 0%, rgba(10, 13, 28, 0.88) 100%);
+}
+
+.level-card--locked .level-card__number {
+  color: var(--color-muted);
+}
+
+.level-card--locked .level-card__badge {
+  border-color: rgba(244, 63, 94, 0.4);
+  background: var(--color-red-soft);
+  color: #FECDD3;
+}
+
+.level-card--locked .level-card__meta {
+  color: var(--color-muted);
+}
+
+/* How to Play Overlay */
+.screen-panel--howto {
+  width: min(620px, 100%);
+  padding: var(--space-4) var(--space-5);
+  gap: var(--space-2);
+  border-color: var(--border-amethyst);
+}
+
+.screen-panel--howto h2 {
+  color: #C4B5FD;
+}
+
+.howto-list {
+  width: 100%;
+  margin: 0;
+  padding-left: 1.2rem;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 0.34rem;
+  font-size: 0.82rem;
+  color: var(--color-ice);
+}
+
+.howto-list li::marker {
+  color: var(--color-cyan);
+}
+
+.howto-list strong {
+  color: var(--color-gold);
+}
+
+.howto-note {
+  width: 100%;
+  margin: 0;
+  padding: 0.55rem 0.8rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(251, 191, 36, 0.38);
+  background: rgba(251, 191, 36, 0.08);
+  color: #FDE68A;
+  font-size: 0.78rem;
+  text-align: left;
+}
+
 /* ==========================================================================
    9. Footer
    ========================================================================== */
@@ -636,6 +802,11 @@ button:disabled {
     inset: 0;
     z-index: 50;
     border-radius: 0;
+  }
+
+  .screen-actions--stacked,
+  .level-grid {
+    grid-template-columns: 1fr;
   }
 }
 

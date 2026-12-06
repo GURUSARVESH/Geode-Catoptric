@@ -15,8 +15,8 @@
 
   <!-- Main game container -->
   <main id="game-container" class="game-container">
-    <!-- Heads-Up Display (HUD) placeholders -->
-    <section id="hud" class="hud" aria-label="Game Heads-Up Display">
+    <!-- Heads-Up Display (HUD) -->
+    <section id="hud" class="hud is-hidden" aria-label="Game Heads-Up Display">
       <div class="hud-stats">
         <div class="hud-item">
           <span class="hud-label">Level:</span>
@@ -32,7 +32,7 @@
         </div>
         <div class="hud-item">
           <span class="hud-label">Status:</span>
-          <span id="hud-status" class="hud-value">Ready</span>
+          <span id="hud-status" class="hud-value">Main Menu</span>
         </div>
       </div>
 
@@ -52,49 +52,86 @@
         </canvas>
       </section>
 
-      <!-- Overlay screens (hidden by default via .is-hidden until Phase 5 wires navigation) -->
+      <!-- Overlay screens (controlled centrally by js/ui.js and js/game.js) -->
       <section id="screens-container" class="screens-container" aria-label="Game Screen Overlays">
         <!-- Main Menu overlay -->
-        <section id="screen-main-menu" class="screen-panel screen-panel--menu is-hidden" aria-labelledby="title-main-menu">
-          <h2 id="title-main-menu">Main Menu</h2>
-          <p class="screen-subtitle">Align quartz-facet reflectors to focus sunlight onto every solar receiver.</p>
+        <section id="screen-main-menu" class="screen-panel screen-panel--menu" aria-labelledby="title-main-menu">
+          <p class="menu-eyebrow">Project G1263 • Crystalline Optics Puzzle</p>
+          <h2 id="title-main-menu">Geode Catoptric</h2>
+          <p class="screen-subtitle">
+            Tilt parabolic reflectors inside luminous quartz hollows to concentrate sunbeams onto every solar receiver within your move budget.
+          </p>
+          <div class="screen-actions screen-actions--stacked">
+            <button type="button" id="btn-menu-play" class="btn-primary">Play</button>
+            <button type="button" id="btn-menu-levels">Level Select</button>
+            <button type="button" id="btn-menu-howto">How to Play</button>
+            <button type="button" id="btn-menu-sound" class="btn-sound" aria-pressed="true">Sound: On</button>
+          </div>
+        </section>
+
+        <!-- Level Selection overlay -->
+        <section id="screen-level-select" class="screen-panel screen-panel--levels is-hidden" aria-labelledby="title-level-select" aria-hidden="true">
+          <h2 id="title-level-select">Select a Geode Chamber</h2>
+          <p class="screen-subtitle">
+            Choose an unlocked chamber to inspect. Additional levels unlock as progression is added in later phases.
+          </p>
+          <div id="level-cards-grid" class="level-grid" role="list" aria-label="Game Levels">
+            <!-- Level cards populated dynamically by js/ui.js from js/game.js level data -->
+          </div>
           <div class="screen-actions">
-            <button type="button" id="btn-menu-play" class="btn-primary" disabled>Play</button>
-            <button type="button" id="btn-menu-levels" disabled>Level Select</button>
-            <button type="button" id="btn-menu-howto" disabled>How to Play</button>
-            <button type="button" id="btn-menu-sound" disabled>Sound: On</button>
+            <button type="button" id="btn-levels-back">Back to Main Menu</button>
+          </div>
+        </section>
+
+        <!-- How to Play overlay -->
+        <section id="screen-how-to-play" class="screen-panel screen-panel--howto is-hidden" aria-labelledby="title-how-to-play" aria-hidden="true">
+          <h2 id="title-how-to-play">How to Play</h2>
+          <p class="screen-subtitle">Master the quartz-facet optical array inside each cavern:</p>
+          <ul class="howto-list">
+            <li><strong>Select &amp; Tilt Reflectors:</strong> Click or drag reflectors with your mouse, or select one and adjust angles with the keyboard Arrow keys and Space/Enter.</li>
+            <li><strong>Redirect Sunlight:</strong> Aim sunbeams across quartz-facet parabolic reflectors to bounce light cleanly across the chamber.</li>
+            <li><strong>Activate Solar Receivers:</strong> Focus the beam onto every solar receiver to energize and complete the level.</li>
+            <li><strong>Manage Move Budget:</strong> Each adjustment uses a move—solve the puzzle before your move budget runs out.</li>
+            <li><strong>Exact-Match Move Refunds:</strong> Aligning a reflector to its exact target resonance refunds that move.</li>
+            <li><strong>Avoid Resonant Shards:</strong> Moving resonant crystal shards in advanced levels block light paths if hit.</li>
+          </ul>
+          <p class="howto-note">
+            Development Notice: Navigation is active now; interactive beam physics and puzzle gameplay will be implemented in Phases 6–14.
+          </p>
+          <div class="screen-actions">
+            <button type="button" id="btn-howto-back" class="btn-primary">Back to Main Menu</button>
           </div>
         </section>
 
         <!-- Pause Screen overlay -->
-        <section id="screen-pause" class="screen-panel screen-panel--pause is-hidden" aria-labelledby="title-pause">
+        <section id="screen-pause" class="screen-panel screen-panel--pause is-hidden" aria-labelledby="title-pause" aria-hidden="true">
           <h2 id="title-pause">Game Paused</h2>
-          <p class="screen-subtitle">Take a breath inside the geode cavern. Resume when ready.</p>
+          <p class="screen-subtitle">Press <strong>Escape</strong> or click Resume to return to the chamber.</p>
           <div class="screen-actions">
-            <button type="button" id="btn-pause-resume" class="btn-primary" disabled>Resume</button>
-            <button type="button" id="btn-pause-restart" disabled>Restart Level</button>
-            <button type="button" id="btn-pause-menu" disabled>Main Menu</button>
+            <button type="button" id="btn-pause-resume" class="btn-primary">Resume</button>
+            <button type="button" id="btn-pause-restart">Restart Level</button>
+            <button type="button" id="btn-pause-menu">Main Menu</button>
           </div>
         </section>
 
-        <!-- Victory Screen overlay -->
-        <section id="screen-victory" class="screen-panel screen-panel--victory is-hidden" aria-labelledby="title-victory">
+        <!-- Victory Screen overlay (prepared for Phase 11) -->
+        <section id="screen-victory" class="screen-panel screen-panel--victory is-hidden" aria-labelledby="title-victory" aria-hidden="true">
           <h2 id="title-victory">Level Completed!</h2>
           <p id="victory-summary" class="screen-subtitle">All solar receivers activated. Performance summary will appear here.</p>
           <div class="screen-actions">
-            <button type="button" id="btn-victory-next" class="btn-gold" disabled>Next Level</button>
-            <button type="button" id="btn-victory-replay" disabled>Replay</button>
-            <button type="button" id="btn-victory-menu" disabled>Main Menu</button>
+            <button type="button" id="btn-victory-next" class="btn-gold">Next Level</button>
+            <button type="button" id="btn-victory-replay">Replay</button>
+            <button type="button" id="btn-victory-menu">Main Menu</button>
           </div>
         </section>
 
-        <!-- Defeat Screen overlay -->
-        <section id="screen-defeat" class="screen-panel screen-panel--defeat is-hidden" aria-labelledby="title-defeat">
+        <!-- Defeat Screen overlay (prepared for Phase 11) -->
+        <section id="screen-defeat" class="screen-panel screen-panel--defeat is-hidden" aria-labelledby="title-defeat" aria-hidden="true">
           <h2 id="title-defeat">Out of Moves</h2>
           <p id="defeat-summary" class="screen-subtitle">Move budget exhausted before all solar receivers were energized.</p>
           <div class="screen-actions">
-            <button type="button" id="btn-defeat-retry" class="btn-danger" disabled>Restart Level</button>
-            <button type="button" id="btn-defeat-menu" disabled>Main Menu</button>
+            <button type="button" id="btn-defeat-retry" class="btn-danger">Restart Level</button>
+            <button type="button" id="btn-defeat-menu">Main Menu</button>
           </div>
         </section>
       </section>
